@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from time import sleep
 
@@ -79,6 +80,47 @@ def executable(name):
     return shutil.which(name) or name
 
 
+@contextmanager
+def cluster(state: Path):
+    database = state / "pg"
+    pg_ctl = [executable("pg_ctl"), "-D", str(database)]
+    with tempfile.TemporaryDirectory(prefix="denim-", dir="/tmp") as sockets:
+        if not (database / "PG_VERSION").exists():
+            subprocess.run(
+                [
+                    executable("initdb"),
+                    "-D",
+                    str(database),
+                    "-U",
+                    "denim",
+                    "--auth-local=trust",
+                    "--auth-host=reject",
+                    "--locale=C",
+                    "--encoding=UTF8",
+                    "--no-instructions",
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
+        subprocess.run(
+            [
+                *pg_ctl,
+                "-l",
+                str(state / "pg.log"),
+                "-o",
+                f"-h '' -p 5432 -k {sockets} -c unix_socket_permissions=0700",
+                "start",
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        dsn = make_conninfo(host=sockets, user="denim", dbname="postgres", port=5432)
+        try:
+            yield dsn
+        finally:
+            subprocess.run([*pg_ctl, "stop", "-m", "fast"], check=True, stdout=subprocess.DEVNULL)
+
+
 def launch():
     if os.getenv("TF_ENV", "development") != "development":
         raise ValueError("development only")
@@ -95,43 +137,9 @@ def launch():
     os.environ["TF_API"] = f"http://127.0.0.1:{api_port}"
     origin = f"http://127.0.0.1:{shop_port}"
     processes = []
-    database = state / "pg"
-    isolated = "TF_LAB_DSN" not in os.environ
-    pg_ctl = [executable("pg_ctl"), "-D", str(database)]
-    with tempfile.TemporaryDirectory(prefix="denim-", dir="/tmp") as sockets:
-        if isolated:
-            if not (database / "PG_VERSION").exists():
-                subprocess.run(
-                    [
-                        executable("initdb"),
-                        "-D",
-                        str(database),
-                        "-U",
-                        "denim",
-                        "--auth-local=trust",
-                        "--auth-host=reject",
-                        "--locale=C",
-                        "--encoding=UTF8",
-                        "--no-instructions",
-                    ],
-                    check=True,
-                )
-            subprocess.run(
-                [
-                    *pg_ctl,
-                    "-l",
-                    str(state / "pg.log"),
-                    "-o",
-                    f"-h '' -p 5432 -k {sockets} -c unix_socket_permissions=0700",
-                    "start",
-                ],
-                check=True,
-            )
-            os.environ["DATABASE_URL"] = make_conninfo(
-                host=sockets, user="denim", dbname="postgres", port=5432
-            )
-        else:
-            os.environ["DATABASE_URL"] = os.environ["TF_LAB_DSN"]
+    target = nullcontext(os.environ["TF_LAB_DSN"]) if "TF_LAB_DSN" in os.environ else cluster(state)
+    with target as dsn:
+        os.environ["DATABASE_URL"] = dsn
         try:
             setup(state, origin)
             for module, port in (("fit.factory:app", api_port), ("ops.storefront:app", shop_port)):
@@ -164,8 +172,6 @@ def launch():
                     process.terminate()
             for process in processes:
                 process.wait(timeout=10)
-            if isolated:
-                subprocess.run([*pg_ctl, "stop", "-m", "fast"], check=True)
 
 
 if __name__ == "__main__":
