@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Прямые джинсы 410 · Пара</title>
+    <link rel="stylesheet" href="/shop.css" />
+    <script type="module" src="/shop.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a class="word" href="/"
+          ><svg viewBox="0 0 42 36" width="39" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M1 34 8 2h30l-7 32H20l5-23h-8l-5 23Z"
+            /></svg
+          >пара</a
+        >
+        <div class="navlinks"><a class="active" href="/">Витрина</a></div>
+        <button id="cart" class="cart">
+          <svg viewBox="0 0 24 24" width="21" aria-hidden="true">
+            <path
+              d="M5 7h14l2 14H3L5 7zm3 1V6a4 4 0 0 1 8 0v2"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>Корзина</span><b id="count">0</b>
+        </button>
+      </nav>
+    </header>
+    <main class="wrap">
+      <div class="crumb">
+        <span>Джинсы</span><span aria-hidden="true">/</span
+        ><span>Прямой крой</span><span aria-hidden="true">/</span
+        ><strong>410</strong>
+      </div>
+      <div class="product">
+        <section class="visual" aria-label="Иллюстрация к обмеру джинсов">
+          <div class="poster" data-zone="waist" id="poster">
+            <div class="stamp"><span></span> B / 410</div>
+            <img src="/denim.svg" alt="Прямые синие джинсы, вид спереди" />
+            <div class="dimension" aria-hidden="true"><i></i><b>Пояс</b></div>
+            <div class="viewbar">
+              <button data-view="waist" aria-pressed="true">Пояс</button
+              ><button data-view="inseam" aria-pressed="false">Шов</button
+              ><button data-view="hip" aria-pressed="false">Бёдра</button>
+            </div>
+          </div>
+          <p class="hint" id="measure-tip" aria-live="polite">
+            Измеряйте ширину застёгнутого пояса без натяжения.
+          </p>
+        </section>
+        <section class="info" aria-labelledby="product-name">
+          <div class="eyebrow">
+            <span class="swatch"></span>Индиго <i></i> Средняя посадка
+          </div>
+          <h1 id="product-name">Прямые джинсы</h1>
+          <div class="price">6 490 ₽</div>
+          <div id="fit"></div>
+          <section class="buy">
+            <div class="row">
+              <h2>Размер</h2>
+              <button class="link" id="open-table">Размерная сетка</button>
+            </div>
+            <div class="sizes" id="sizes">
+              <button type="button" aria-pressed="false" data-sku="B410-29-32">
+                W29/L32</button
+              ><button type="button" aria-pressed="false" data-sku="B410-30-32">
+                W30/L32
+              </button>
+            </div>
+            <button class="basket" id="add">Добавить в корзину</button>
+            <p role="status" id="selection"></p>
+          </section>
+          <details class="composition">
+            <summary>О ткани и посадке</summary>
+            <p>
+              Плотный синий деним, прямой крой от бедра и средняя посадка. 98%
+              хлопка, 2% эластана. Длина внутреннего шва у обоих размеров 81 см.
+            </p>
+          </details>
+        </section>
+      </div>
+      <details class="lab" id="scenes">
+        <summary>Проверка сценариев</summary>
+        <div class="controls">
+          <button id="empty">Обнулить W30</button
+          ><button id="tie">Разница 2 мм</button
+          ><a href="/?widget=off">Отключить виджет</a
+          ><button id="reset">Восстановить витрину</button>
+        </div>
+        <p id="lab-status" role="status"></p>
+      </details>
+    </main>
+    <dialog id="table">
+      <form method="dialog">
+        <button class="dismiss" aria-label="Закрыть">×</button>
+      </form>
+      <h2>Размерная сетка</h2>
+      <p>Ширина изделия и длина шва в сантиметрах</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Размер</th>
+            <th>Пояс</th>
+            <th>Шов</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>W29/L32</td>
+            <td id="w29">37,5</td>
+            <td>81</td>
+          </tr>
+          <tr>
+            <td>W30/L32</td>
+            <td id="w30">39,5</td>
+            <td>81</td>
+          </tr>
+        </tbody>
+      </table>
+    </dialog>
+    <dialog id="bag">
+      <form method="dialog">
+        <button class="dismiss" aria-label="Закрыть">×</button>
+      </form>
+      <h2>Корзина</h2>
+      <div id="items"></div>
+    </dialog>
+  </body>
+</html>

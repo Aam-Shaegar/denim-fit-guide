@@ -1,0 +1,498 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Ruler,
+  ChevronDown,
+  ChevronRight,
+  ArrowLeft,
+  Check,
+  Bell,
+  MoveHorizontal,
+  MoveVertical,
+  ArrowRight,
+} from "lucide-react";
+import type { Shop, Result, Pair, Query } from "./sdk";
+import css from "./widget.css";
+
+const zones = ["waist", "inseam", "hip"] as const;
+type Zone = (typeof zones)[number];
+const captions = { waist: "Пояс", inseam: "Внутренний шов", hip: "Бёдра" };
+const guide = {
+  waist:
+    "Застегните джинсы. Разложите их без натяжения. Измерьте верхний край пояса от края до края.",
+  inseam:
+    "Измерьте одну штанину по внутреннему шву от пересечения швов до нижнего края.",
+  hip: "Отступите 20 см вниз от пояса. Измерьте ширину поперёк обеих штанин.",
+};
+const number = (n: number) =>
+  n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+const delta = (n: number) => (n > 0 ? "+" + number(n) : number(n));
+const parse = (s: string) => Number(s.trim().replace(",", "."));
+const fresh = () => crypto.randomUUID();
+
+function Guide({ zone, focus }: { zone: Zone; focus: (z: Zone) => void }) {
+  const line =
+    zone === "waist"
+      ? "M28 11H83"
+      : zone === "hip"
+        ? "M22 39H89"
+        : "M56 59L67 153";
+  return (
+    <section className="steps">
+      <svg viewBox="0 0 110 166" aria-label={captions[zone]} role="img">
+        <path
+          d="M27 11Q55 16 84 11L90 45L96 154L65 156L55 60L45 156L14 154L21 43Z"
+          fill="#d5e0f6"
+          stroke="#435982"
+          strokeWidth="2"
+        />
+        <path
+          d="M26 20Q55 25 86 20M51 23V53Q63 52 63 23M45 22Q40 40 22 38M67 22Q70 39 88 38"
+          stroke="#435982"
+          fill="none"
+        />
+        <path d={line} stroke="#143de1" strokeWidth="5" strokeLinecap="round" />
+      </svg>
+      <div>
+        <b>
+          {zones.indexOf(zone) + 1} / 3 · {captions[zone]}
+        </b>
+        <p>{guide[zone]}</p>
+        <button
+          type="button"
+          className="text"
+          onClick={() => focus(zones[(zones.indexOf(zone) + 1) % 3])}
+        >
+          Следующая мерка <ChevronRight size={16} />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Summary({ item }: { item: Pair }) {
+  const w = item.waist_delta_cm,
+    l = item.inseam_delta_cm;
+  return (
+    <div className="diff">
+      <span>
+        <MoveHorizontal size={17} />
+        {!w
+          ? "Пояс совпадает"
+          : "Пояс " +
+            (w > 0 ? "шире" : "уже") +
+            " на " +
+            number(Math.abs(w)) +
+            " см"}
+      </span>
+      <span>
+        <MoveVertical size={17} />
+        {l ? "Длина " + delta(l) + " см" : "Длина совпадает"}
+      </span>
+      {item.hip_delta_cm != null && (
+        <span>По бёдрам {delta(item.hip_delta_cm)} см</span>
+      )}
+      {item.rise_delta_cm != null && (
+        <span>Посадка {delta(item.rise_delta_cm)} см</span>
+      )}
+    </div>
+  );
+}
+
+function Widget({ shop }: { shop: Shop }) {
+  const [zone, setZone] = useState<Zone>("waist");
+  const [showGuide, setShowGuide] = useState(false);
+  const [inch, setInch] = useState(false);
+  const [values, setValues] = useState({ waist: "", inseam: "", hip: "" });
+  const [cut, setCut] =
+    useState<NonNullable<Query["reference"]["cut"]>>("straight");
+  const [preference, setPreference] = useState<Query["preference"]>("same");
+  const [extra, setExtra] = useState(false);
+  const [required, setRequired] = useState(false);
+  const [result, setResult] = useState<Result>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState("");
+  const [sold, setSold] = useState("");
+  const [subscribed, setSubscribed] = useState(false);
+  const [reference, setReference] = useState("");
+  const request = useRef<AbortController | null>(null);
+  const key = useRef(fresh());
+  const partial = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const factor = inch ? 2.54 : 1;
+  const unit = inch ? "дюймы" : "см";
+  useEffect(() => () => request.current?.abort(), []);
+  function focus(z: Zone) {
+    setZone(z);
+    shop.onMeasure?.(z);
+  }
+  function edit() {
+    request.current?.abort();
+    key.current = fresh();
+    setResult(undefined);
+    setError("");
+    setBusy(false);
+    setSelected("");
+    setSold("");
+    setSubscribed(false);
+  }
+  function changeUnit(next: boolean) {
+    if (inch === next) return;
+    edit();
+    const nextValues = { ...values };
+    for (const z of zones)
+      if (values[z] && Number.isFinite(parse(values[z])))
+        nextValues[z] = number((parse(values[z]) * factor) / (next ? 2.54 : 1));
+    setValues(nextValues);
+    setInch(next);
+  }
+  function chooseReference(id: string) {
+    edit();
+    setReference(id);
+    const item = shop.references?.find((x) => x.id === id);
+    if (!item) return;
+    setValues({
+      waist: number(item.waist / factor),
+      inseam: number(item.inseam / factor),
+      hip: item.hip ? number(item.hip / factor) : "",
+    });
+    setCut(item.cut);
+    setExtra(true);
+  }
+  async function calculate(skip = false) {
+    const read = (z: Zone) => Math.round(parse(values[z]) * factor * 10) / 10;
+    for (const z of zones) {
+      if (z === "hip" && (!values.hip || skip)) continue;
+      if (
+        !/^\d{1,3}([.,]\d{1,2})?$/.test(values[z].trim()) ||
+        read(z) <= 0 ||
+        read(z) > 200
+      ) {
+        setError(
+          captions[z] +
+            ". Введите длину больше нуля и не более " +
+            number(200 / factor) +
+            " " +
+            unit +
+            ".",
+        );
+        focus(z);
+        return;
+      }
+    }
+    setError("");
+    setBusy(true);
+    request.current?.abort();
+    const control = new AbortController();
+    request.current = control;
+    if (skip !== partial.current) {
+      key.current = fresh();
+      partial.current = skip;
+    }
+    try {
+      const data = await shop.client.compare(
+        {
+          session_id: shop.session.session_id,
+          style_id: shop.style,
+          preference,
+          allow_partial: skip,
+          reference: {
+            waist_flat_cm: read("waist"),
+            inseam_cm: read("inseam"),
+            cut,
+            ...(values.hip && !skip ? { hip_flat_cm: read("hip") } : {}),
+          },
+        },
+        key.current,
+        control.signal,
+      );
+      if (control.signal.aborted) return;
+      if (data.status === "need_input") {
+        setRequired(true);
+        setExtra(true);
+        focus("hip");
+        setError("Уточните ширину по бёдрам или продолжите по двум меркам.");
+        return;
+      }
+      setResult(data);
+      requestAnimationFrame(() => heading.current?.focus());
+    } catch {
+      if (!control.signal.aborted)
+        setError(
+          "Сравнение недоступно. Повторите запрос или выберите размер вручную.",
+        );
+    } finally {
+      if (!control.signal.aborted) setBusy(false);
+    }
+  }
+  async function pick(item: Pair, decision: string) {
+    const control = new AbortController();
+    request.current = control;
+    setBusy(true);
+    setError("");
+    try {
+      const ok = await shop.client.available(item.sku);
+      if (control.signal.aborted) return;
+      if (!ok) {
+        setSold(item.sku);
+        return;
+      }
+      shop.onSelectSku(item.sku, decision);
+      setSelected(item.sku);
+    } catch {
+      if (!control.signal.aborted)
+        setError("Не удалось проверить наличие. Ваш выбор сохранён.");
+    } finally {
+      if (!control.signal.aborted) setBusy(false);
+    }
+  }
+  async function subscribe() {
+    setBusy(true);
+    try {
+      await shop.onSubscribe(sold);
+      setSubscribed(true);
+    } catch {
+      setError("Подписка не сохранена. Повторите попытку.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void calculate();
+  }
+  function input(z: Zone) {
+    return (
+      <label className="field">
+        {captions[z]}
+        <span>
+          <input
+            aria-label={captions[z] + ", " + (inch ? "дюймы" : "сантиметры")}
+            inputMode="decimal"
+            maxLength={6}
+            placeholder={
+              inch
+                ? z === "waist"
+                  ? "15,35"
+                  : "31,89"
+                : z === "waist"
+                  ? "39"
+                  : z === "inseam"
+                    ? "81"
+                    : "49"
+            }
+            value={values[z]}
+            onFocus={() => focus(z)}
+            onChange={(e) => {
+              edit();
+              setReference("");
+              setValues({ ...values, [z]: e.target.value });
+            }}
+          />
+          <small>{inch ? "in" : "см"}</small>
+        </span>
+      </label>
+    );
+  }
+  const tied = result?.reason === "within_tolerance";
+  const first = result?.candidates[0];
+  return (
+    <section className="box" aria-label="Подбор размера">
+      {!result ? (
+        <form onSubmit={submit}>
+          <div className="head">
+            <h2>
+              <Ruler size={21} />
+              Подобрать размер
+            </h2>
+            <div className="switch" aria-label="Единицы">
+              {[false, true].map((n) => (
+                <button
+                  type="button"
+                  key={String(n)}
+                  aria-pressed={inch === n}
+                  onClick={() => changeUnit(n)}
+                >
+                  {n ? "in" : "см"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="intro">Сравните с джинсами, которые хорошо сидят.</p>
+          {!!shop.references?.length && (
+            <label className="ref">
+              Эталон
+              <select
+                aria-label="Эталон"
+                value={reference}
+                onChange={(e) => chooseReference(e.target.value)}
+              >
+                <option value="">Ввести мерки вручную</option>
+                {shop.references.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="fields">
+            {input("waist")}
+            {input("inseam")}
+          </div>
+          <div className="links">
+            <button
+              type="button"
+              className="text"
+              onClick={() => setShowGuide(!showGuide)}
+              aria-expanded={showGuide}
+            >
+              Как измерить <ChevronDown size={16} />
+            </button>
+            <button
+              type="button"
+              className="text"
+              aria-expanded={extra}
+              onClick={() => setExtra(!extra)}
+            >
+              Крой и посадка <ChevronDown size={16} />
+            </button>
+          </div>
+          {showGuide && <Guide zone={zone} focus={focus} />}
+          {extra && (
+            <div className="more">
+              <label>
+                Крой вашей пары
+                <select
+                  value={cut}
+                  onChange={(e) => {
+                    edit();
+                    setCut(e.target.value as typeof cut);
+                  }}
+                >
+                  <option value="straight">Прямой</option>
+                  <option value="slim">Узкий</option>
+                  <option value="wide">Широкий</option>
+                  <option value="tapered">Зауженный</option>
+                </select>
+              </label>
+              <label>
+                Посадка
+                <select
+                  value={preference}
+                  onChange={(e) => {
+                    edit();
+                    setPreference(e.target.value as typeof preference);
+                  }}
+                >
+                  <option value="same">Сохранить</option>
+                  <option value="looser">Свободнее</option>
+                  <option value="closer">Плотнее</option>
+                </select>
+              </label>
+              {input("hip")}
+            </div>
+          )}
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? "Сравниваем…" : "Сравнить размеры"} <ArrowRight size={18} />
+          </button>
+          {required && (
+            <button
+              type="button"
+              disabled={busy}
+              className="text skip"
+              onClick={() => calculate(true)}
+            >
+              Продолжить без бёдер
+            </button>
+          )}
+        </form>
+      ) : (
+        <>
+          <button className="text back" onClick={edit}>
+            <ArrowLeft size={17} />
+            Изменить мерки
+          </button>
+          <h2 tabIndex={-1} ref={heading}>
+            {!first
+              ? "Оставим выбор за вами"
+              : tied
+                ? "Оба размера близки"
+                : (result.status === "recommend" ? "Рекомендуем " : "Ближе ") +
+                  first.size}
+          </h2>
+          {first ? (
+            <p>
+              {tied ? "Разница в пределах погрешности. " : ""}Допуск пояса ±
+              {number(first.tolerance_cm.waist)} см · {first.source}
+            </p>
+          ) : (
+            <p>
+              Проверенных данных для уверенного выбора недостаточно. Откройте
+              сетку магазина.
+            </p>
+          )}
+          {result.candidates.map((item) => (
+            <div key={item.sku} className="pair">
+              <Summary item={item} />
+              {sold === item.sku ? (
+                <div className="wait" role="status">
+                  {item.size} закончился. Ваш выбор не изменён.
+                  <button disabled={busy || subscribed} onClick={subscribe}>
+                    <Bell size={16} />
+                    {subscribed
+                      ? "Подписка оформлена"
+                      : "Сообщить о поступлении"}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  className={first === item && !tied ? "primary" : "outline"}
+                  disabled={busy}
+                  onClick={() => pick(item, result.decision_id)}
+                >
+                  {selected === item.sku ? (
+                    <>
+                      <Check size={18} />
+                      Выбран {item.size}
+                    </>
+                  ) : (
+                    "Выбрать " + item.size
+                  )}
+                </button>
+              )}
+            </div>
+          ))}
+          {!!first && (
+            <p className="details">
+              {result.unknown.includes("hip_fit") ? "Бёдра не оценены. " : ""}
+              {result.unknown.includes("rise_fit")
+                ? "Высота посадки не оценена. "
+                : ""}
+              {result.method === "measurements" ? "Сравнение по меркам. " : ""}№{" "}
+              {result.decision_id}
+            </p>
+          )}
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {(error || result) && (
+        <button type="button" className="text manual" onClick={shop.onManual}>
+          К размерной сетке магазина <ChevronRight size={16} />
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function mount(target: HTMLElement, shop: Shop) {
+  const container = target.shadowRoot ?? target.attachShadow({ mode: "open" });
+  const styles = document.createElement("style");
+  styles.textContent = css;
+  const main = document.createElement("div");
+  container.replaceChildren(styles, main);
+  const root = createRoot(main);
+  root.render(<Widget shop={shop} />);
+  return () => root.unmount();
+}

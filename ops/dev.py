@@ -1,0 +1,170 @@
+import json
+import os
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from time import sleep
+
+from psycopg.conninfo import make_conninfo
+
+from fit.factory import config
+from fit.service.cases import ImportCatalog
+from fit.service.catalog import CatalogWorker
+from fit.service.ports import Actor
+from ops.example import sample
+from ops.migrate import migrate
+
+
+def setup(state: Path, origin: str):
+    secrets_path = state / "shops.json"
+    os.environ.update(
+        TF_ENV="development",
+        TF_SHOPS_FILE=str(secrets_path),
+        TF_DIRECTORY=str(state / "objects"),
+        TF_ORIGIN=origin,
+    )
+    if not secrets_path.exists():
+        secrets_path.write_text(
+            json.dumps(
+                {
+                    "sample": {
+                        "integration_key": secrets.token_urlsafe(36),
+                        "event_key": secrets.token_urlsafe(36),
+                    }
+                }
+            )
+        )
+        secrets_path.chmod(0o600)
+    database, _, files = config()
+    migrate(os.environ["DATABASE_URL"])
+    with database.pool:
+        with database.pool.connection() as conn:
+            conn.execute(
+                "INSERT INTO shop(shop,next_version) VALUES('sample',17) ON CONFLICT DO NOTHING"
+            )
+            conn.execute(
+                "INSERT INTO storefront VALUES ('sample',%s) ON CONFLICT DO NOTHING", (origin,)
+            )
+            conn.execute(
+                "INSERT INTO stock(shop,sku,quantity) VALUES ('sample','B410-29-32',6),('sample','B410-30-32',4) ON CONFLICT DO NOTHING"
+            )
+            first = conn.execute(
+                "SELECT active_version IS NULL AS first FROM shop WHERE shop='sample'"
+            ).fetchone()["first"]
+        if first:
+            ImportCatalog(database.transaction, files).execute(
+                Actor("sample", "server", "shop", "integration"), sample()
+            )
+            CatalogWorker(database.transaction, files).run(
+                Actor("sample", "worker", "jobs", "worker")
+            )
+
+
+def executable(name):
+    for folder in (
+        "/opt/homebrew/opt/postgresql@18/bin",
+        "/usr/local/opt/postgresql@18/bin",
+        "/usr/lib/postgresql/18/bin",
+        "/Applications/Postgres.app/Contents/Versions/latest/bin",
+    ):
+        if (path := Path(folder) / name).is_file():
+            return str(path)
+    return shutil.which(name) or name
+
+
+def launch():
+    if os.getenv("TF_ENV", "development") != "development":
+        raise ValueError("development only")
+    if os.getenv("TF_BUCKET"):
+        raise ValueError("unset TF_BUCKET for the local storefront")
+    if not Path("dist/index.html").exists():
+        raise SystemExit("npm ci && npm run build")
+    state = Path(".state/lab").resolve()
+    state.mkdir(parents=True, mode=0o700, exist_ok=True)
+    shop_port = int(os.getenv("TF_PORT", "8741"))
+    api_port = int(os.getenv("TF_API_PORT", "8742"))
+    if shop_port == api_port:
+        raise ValueError("separate ports required")
+    os.environ["TF_API"] = f"http://127.0.0.1:{api_port}"
+    origin = f"http://127.0.0.1:{shop_port}"
+    processes = []
+    database = state / "pg"
+    isolated = "TF_LAB_DSN" not in os.environ
+    pg_ctl = [executable("pg_ctl"), "-D", str(database)]
+    with tempfile.TemporaryDirectory(prefix="denim-", dir="/tmp") as sockets:
+        if isolated:
+            if not (database / "PG_VERSION").exists():
+                subprocess.run(
+                    [
+                        executable("initdb"),
+                        "-D",
+                        str(database),
+                        "-U",
+                        "denim",
+                        "--auth-local=trust",
+                        "--auth-host=reject",
+                        "--locale=C",
+                        "--encoding=UTF8",
+                        "--no-instructions",
+                    ],
+                    check=True,
+                )
+            subprocess.run(
+                [
+                    *pg_ctl,
+                    "-l",
+                    str(state / "pg.log"),
+                    "-o",
+                    f"-h '' -k {sockets} -c unix_socket_permissions=0700",
+                    "start",
+                ],
+                check=True,
+            )
+            os.environ["DATABASE_URL"] = make_conninfo(
+                host=sockets, user="denim", dbname="postgres", port=5432
+            )
+        else:
+            os.environ["DATABASE_URL"] = os.environ["TF_LAB_DSN"]
+        try:
+            setup(state, origin)
+            for module, port in (("fit.factory:app", api_port), ("ops.storefront:app", shop_port)):
+                processes.append(
+                    subprocess.Popen(
+                        [
+                            sys.executable,
+                            "-m",
+                            "uvicorn",
+                            module,
+                            "--factory",
+                            "--host",
+                            "127.0.0.1",
+                            "--port",
+                            str(port),
+                            "--no-access-log",
+                        ]
+                    )
+                )
+            processes.append(subprocess.Popen([sys.executable, "-m", "ops.worker"]))
+            print("Витрина", origin, flush=True)
+            while all(p.poll() is None for p in processes):
+                sleep(1)
+            raise SystemExit("Остановился процесс витрины. Проверьте порты и журнал запуска.")
+        except KeyboardInterrupt:
+            print("Остановка витрины")
+        finally:
+            for process in processes:
+                if process.poll() is None:
+                    process.terminate()
+            for process in processes:
+                process.wait(timeout=10)
+            if isolated:
+                subprocess.run([*pg_ctl, "stop", "-m", "fast"], check=True)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    launch()

@@ -1,0 +1,487 @@
+export interface paths {
+  "/ready": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["readiness_ready_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/grid/{style}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["grid_v1_grid__style__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/imports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["upload_v1_imports_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/recommendations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["explain_v1_recommendations_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/session": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations["revoke_v1_session_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/sessions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["issue_v1_sessions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/stock/{sku}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["stock_v1_stock__sku__get"];
+    put: operations["update_v1_stock__sku__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+}
+export type webhooks = Record<string, never>;
+export interface components {
+  schemas: {
+    Abstain: {
+      candidates: components["schemas"]["Candidate"][];
+      catalog_version: string | null;
+      decision_id: string;
+      fallback: string | null;
+      method: "measurements" | "model";
+      model_version: string | null;
+      policy_version: string;
+      reason: string;
+      required_measurement?: string | null;
+      selected_sku?: string | null;
+      status: "abstain";
+      unknown: string[];
+    };
+    Candidate: {
+      batch: string;
+      cut: string;
+      hip_delta_cm?: number | null;
+      inseam_delta_cm: number;
+      rise_delta_cm?: number | null;
+      size: string;
+      sku: string;
+      source: string;
+      stretch: number | null;
+      tolerance_cm: {
+        [key: string]: number;
+      };
+      waist_delta_cm: number;
+    };
+    Compare: {
+      candidates: components["schemas"]["Candidate"][];
+      catalog_version: string | null;
+      decision_id: string;
+      fallback: string | null;
+      method: "measurements" | "model";
+      model_version: string | null;
+      policy_version: string;
+      reason?: string | null;
+      required_measurement?: string | null;
+      selected_sku?: null;
+      status: "compare";
+      unknown: string[];
+    };
+    HTTPValidationError: {
+      detail?: components["schemas"]["ValidationError"][];
+    };
+    Identifier: string;
+    Length: number;
+    NeedInput: {
+      candidates: components["schemas"]["Candidate"][];
+      catalog_version: string | null;
+      decision_id: string;
+      fallback: string | null;
+      method: "measurements" | "model";
+      model_version: string | null;
+      policy_version: string;
+      reason?: string | null;
+      required_measurement: string;
+      selected_sku?: string | null;
+      status: "need_input";
+      unknown: string[];
+    };
+    RecommendResult: {
+      candidates: components["schemas"]["Candidate"][];
+      catalog_version: string | null;
+      decision_id: string;
+      fallback: string | null;
+      method: "measurements" | "model";
+      model_version: string;
+      policy_version: string;
+      reason?: string | null;
+      required_measurement?: string | null;
+      selected_sku: string;
+      status: "recommend";
+      unknown: string[];
+    };
+    Recommendation: {
+      allow_partial?: boolean;
+      preference?: "same" | "looser" | "closer";
+      reference: components["schemas"]["Reference"];
+      session_id: components["schemas"]["Identifier"];
+      style_id: components["schemas"]["Identifier"];
+    };
+    Reference: {
+      cut?: "straight" | "wide" | "slim" | "tapered";
+      hip_flat_cm?: components["schemas"]["Length"] | null;
+      inseam_cm: components["schemas"]["Length"];
+      rise_cm?: components["schemas"]["Length"] | null;
+      stretch?: number | null;
+      unit?: "cm";
+      waist_flat_cm: components["schemas"]["Length"];
+    };
+    Session: {
+      access_token: string;
+      expires_in: number;
+      role: string;
+      session_id: string;
+    };
+    SessionRequest: {
+      origin: string;
+      owner: components["schemas"]["Identifier"];
+    };
+    Stock: {
+      observed_at: string;
+      quantity: number;
+    };
+    ValidationError: {
+      ctx?: Record<string, never>;
+      input?: unknown;
+      loc: (string | number)[];
+      msg: string;
+      type: string;
+    };
+  };
+  responses: never;
+  parameters: never;
+  requestBodies: never;
+  headers: never;
+  pathItems: never;
+}
+export type $defs = Record<string, never>;
+export interface operations {
+  readiness_ready_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+    };
+  };
+  grid_v1_grid__style__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        style: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  upload_v1_imports_post: {
+    parameters: {
+      query?: never;
+      header: {
+        "x-shop": components["schemas"]["Identifier"];
+        "x-store-key": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "text/csv": string;
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  explain_v1_recommendations_post: {
+    parameters: {
+      query?: never;
+      header: {
+        "idempotency-key": components["schemas"]["Identifier"];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Recommendation"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["Compare"]
+            | components["schemas"]["RecommendResult"]
+            | components["schemas"]["NeedInput"]
+            | components["schemas"]["Abstain"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  revoke_v1_session_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  issue_v1_sessions_post: {
+    parameters: {
+      query?: never;
+      header: {
+        "x-shop": components["schemas"]["Identifier"];
+        "x-store-key": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SessionRequest"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Session"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  stock_v1_stock__sku__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        sku: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            [key: string]: boolean;
+          };
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_v1_stock__sku__put: {
+    parameters: {
+      query?: never;
+      header: {
+        "x-shop": components["schemas"]["Identifier"];
+        "x-store-key": string;
+      };
+      path: {
+        sku: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Stock"];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+}

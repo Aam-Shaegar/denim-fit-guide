@@ -1,0 +1,194 @@
+import type { Shop, Session } from "./sdk";
+
+function byId<T extends HTMLElement = HTMLElement>(id: string) {
+  return document.getElementById(id) as T;
+}
+const names: Record<string, string> = {
+  "B410-29-32": "W29/L32",
+  "B410-30-32": "W30/L32",
+};
+const sizes = Array.from(
+  document.querySelectorAll<HTMLButtonElement>("[data-sku]"),
+);
+const preset = new URLSearchParams(location.search);
+const disabled = preset.get("widget") === "off";
+type Line = { sku: string; decision?: string };
+let cart: Line[] = JSON.parse(localStorage.getItem("denim-cart") ?? "[]");
+let selected: Line | undefined;
+const status = byId("selection");
+const lab = byId("lab-status");
+function announce(text: string) {
+  status.textContent = text;
+}
+function save() {
+  localStorage.setItem("denim-cart", JSON.stringify(cart));
+  byId("count").textContent = String(cart.length);
+  const target = byId("items");
+  target.replaceChildren();
+  if (!cart.length) target.textContent = "Пока здесь пусто.";
+  cart.forEach((item, i) => {
+    const row = document.createElement("p");
+    row.textContent = "410 · " + names[item.sku] + " · 6 490 ₽ ";
+    const remove = document.createElement("button");
+    remove.textContent = "Убрать";
+    remove.className = "link";
+    remove.onclick = () => {
+      cart.splice(i, 1);
+      save();
+    };
+    row.append(remove);
+    target.append(row);
+  });
+}
+function choose(sku: string, decision?: string) {
+  if (!Object.hasOwn(names, sku)) throw new Error("sku");
+  selected = { sku, decision };
+  for (const btn of sizes)
+    btn.setAttribute("aria-pressed", String(btn.dataset.sku === sku));
+  announce("Выбран " + names[sku] + ".");
+}
+function highlight(zone: string) {
+  const text: Record<string, string[]> = {
+    waist: ["Пояс", "Измеряйте ширину застёгнутого пояса без натяжения."],
+    inseam: ["Шов", "От пересечения швов до нижнего края штанины."],
+    hip: ["Бёдра", "Поперёк изделия на 20 см ниже верхней линии пояса."],
+  };
+  byId("poster").dataset.zone = zone;
+  byId("measure-tip").textContent = text[zone][1];
+  document.querySelector(".dimension b")!.textContent = text[zone][0];
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-view]",
+  ))
+    button.setAttribute("aria-pressed", String(button.dataset.view === zone));
+}
+for (const btn of sizes) btn.onclick = () => choose(btn.dataset.sku!);
+for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-view]"))
+  btn.onclick = () => highlight(btn.dataset.view!);
+byId("cart").onclick = () => byId<HTMLDialogElement>("bag").showModal();
+byId("open-table").onclick = () => byId<HTMLDialogElement>("table").showModal();
+save();
+
+async function merchant<T>(path: string, method = "GET"): Promise<T> {
+  const res = await fetch("/lab/" + path, {
+    method,
+    signal: AbortSignal.timeout(4500),
+  });
+  if (!res.ok) throw new Error("shop");
+  return res.json();
+}
+byId("add").onclick = async () => {
+  if (!selected) {
+    announce("Сначала выберите размер.");
+    sizes[0].focus();
+    return;
+  }
+  const item = selected;
+  try {
+    const { available } = await merchant<{ available: boolean }>(
+      "buy/" + item.sku,
+      "POST",
+    );
+    if (!available) {
+      announce(names[item.sku] + " закончился. Выберите другой размер.");
+      return;
+    }
+    cart.push(item);
+    save();
+    announce(names[item.sku] + " в корзине.");
+  } catch {
+    announce("Магазин не смог проверить наличие. Попробуйте ещё раз.");
+  }
+};
+const host = byId("fit");
+let destroy: undefined | (() => void);
+
+async function start() {
+  const state = await merchant<{ tie: boolean; available: boolean }>("state");
+  byId("w29").textContent = state.tie ? "39,3" : "37,5";
+  if (state.available && localStorage.getItem("denim-watch")) {
+    announce("W30/L32 снова в наличии.");
+    localStorage.removeItem("denim-watch");
+  }
+  if (disabled) {
+    lab.textContent = "Подбор отключён. Размеры и корзина работают отдельно.";
+    return;
+  }
+  const [{ DenimClient }, { mount }, session] = await Promise.all([
+    import("./sdk.js"),
+    import("./widget.js"),
+    merchant<Session>("session", "POST"),
+  ]);
+  const client = new DenimClient(session);
+  type Grid = {
+    items: {
+      sku: string;
+      brand: string;
+      key: { size: string; style_id: string };
+      garment: {
+        waist: { mm: number };
+        inseam: { mm: number };
+        hip?: { mm: number };
+        cut: "straight";
+      };
+    }[];
+  };
+  const refs: NonNullable<Shop["references"]> = [];
+  try {
+    const grid = await client.send<Grid>("/v1/grid/A-205");
+    for (const r of grid.items)
+      refs.push({
+        id: r.sku,
+        label: r.brand + " · " + r.key.style_id + " · " + r.key.size,
+        waist: r.garment.waist.mm / 10,
+        inseam: r.garment.inseam.mm / 10,
+        hip: r.garment.hip ? r.garment.hip.mm / 10 : undefined,
+        cut: r.garment.cut,
+      });
+  } catch {
+    lab.textContent = "Справочник недоступен. Введите мерки вручную.";
+  }
+  destroy?.();
+  destroy = mount(host, {
+    style: "B-410-blue",
+    session,
+    client,
+    references: refs,
+    onSelectSku: choose,
+    onManual: () => sizes[0].focus(),
+    onMeasure: highlight,
+    onSubscribe: async (sku) => localStorage.setItem("denim-watch", sku),
+  });
+  window.addEventListener(
+    "pagehide",
+    (e) => {
+      if (!e.persisted)
+        void fetch("/v1/session", {
+          method: "DELETE",
+          keepalive: true,
+          headers: { Authorization: "Bearer " + session.access_token },
+        }).catch(() => undefined);
+    },
+    { once: true },
+  );
+}
+for (const action of ["empty", "tie", "reset"]) {
+  byId(action).onclick = async () => {
+    try {
+      await merchant("scene/" + action, "POST");
+      if (action === "empty") {
+        lab.textContent = "Остаток W30 теперь равен нулю.";
+        return;
+      }
+      if (action === "reset") {
+        cart = [];
+        save();
+      }
+      location.assign("/");
+    } catch {
+      lab.textContent = "Стенд не отвечает. Повторите попытку.";
+    }
+  };
+}
+start().catch(() => {
+  host.textContent = "Подбор временно недоступен. Выберите размер вручную.";
+});

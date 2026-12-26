@@ -1,0 +1,268 @@
+:host {
+  display: block;
+  color: #182328;
+  font:
+    400 14px/1.45 "Onest Variable",
+    system-ui,
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+.box {
+  padding: 21px 23px;
+  border: 1px solid #d6dfef;
+  background: #f1f5fc;
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+}
+h2,
+.head,
+.fields,
+.links,
+.more,
+.switch,
+button,
+.text,
+.ref,
+.diff span,
+.steps {
+  display: flex;
+  align-items: center;
+}
+.head,
+.links,
+.ref {
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+h2 {
+  font-size: 20px;
+  letter-spacing: -0.6px;
+  font-weight: 650;
+  margin: 0;
+  gap: 10px;
+  line-height: 1.28;
+}
+p {
+  margin: 8px 0;
+  color: #455572;
+}
+.intro {
+  margin: 4px 0 16px;
+}
+input,
+select,
+button {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+button,
+select {
+  cursor: pointer;
+}
+button {
+  border: none;
+  background: none;
+  justify-content: center;
+  gap: 8px;
+  padding: 0;
+  min-height: 36px;
+  font-weight: 550;
+}
+button:disabled {
+  opacity: 0.68;
+  cursor: default;
+}
+.switch {
+  border: 1px solid #ccd7e8;
+  border-radius: 10px;
+  padding: 3px;
+  gap: 1px;
+}
+.switch button {
+  border-radius: 7px;
+  min-height: 27px;
+  width: 33px;
+  font-size: 13px;
+}
+.switch button[aria-pressed="true"] {
+  background: #263b60;
+  color: white;
+}
+.ref {
+  color: #485878;
+  margin-bottom: 12px;
+}
+select {
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #ccd7e8;
+  border-radius: 10px;
+  background: white;
+}
+.fields,
+.more {
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.fields label,
+.more label {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 120px;
+  font-size: 13px;
+  font-weight: 550;
+  min-width: 0;
+}
+.field span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #c7d2e6;
+  padding-right: 14px;
+}
+.field input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 11px 0 11px 14px;
+  font-size: 18px;
+  border-radius: 12px;
+}
+input::placeholder {
+  color: #858e9f;
+}
+small {
+  font-size: 14px;
+  color: #51617b;
+  font-weight: 400;
+}
+:focus-visible,
+.field span:focus-within {
+  outline: 3px solid #1e60d8;
+  outline-offset: 3px;
+}
+input:focus-visible {
+  outline: none;
+}
+.links {
+  margin: 4px 0 11px;
+}
+.text {
+  font-size: 13px;
+  color: #2354b0;
+  gap: 3px;
+}
+.text:hover {
+  text-decoration: underline;
+}
+.text[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.primary,
+.outline,
+.wait button {
+  width: 100%;
+  background: #2356c4;
+  color: white;
+  border-radius: 12px;
+  min-height: 48px;
+  font-size: 15px;
+  padding: 10px;
+}
+.primary:hover {
+  background: #153e9c;
+}
+.outline,
+.wait button {
+  background: white;
+  color: #193e8d;
+  border: 1px solid #adbee1;
+}
+.outline:hover,
+.wait button:hover {
+  border-color: #2356c4;
+}
+.more,
+.steps {
+  margin-bottom: 18px;
+}
+.steps {
+  gap: 16px;
+  padding: 12px;
+  background: white;
+  border-radius: 12px;
+}
+.steps svg:first-child {
+  width: 80px;
+  flex: none;
+}
+.back {
+  margin: 0 0 5px;
+}
+.pair {
+  padding: 14px 0;
+  border-top: 1px solid #d6dfef;
+}
+.diff {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.diff span {
+  gap: 9px;
+}
+.details {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 4px;
+}
+.wait,
+[role="alert"] {
+  color: #8f3317;
+  font-weight: 500;
+}
+.wait button {
+  margin-top: 8px;
+}
+.manual,
+.skip {
+  margin: 7px auto 0;
+}
+@media (max-width: 500px) {
+  .box {
+    padding: 16px;
+  }
+  .fields,
+  .links {
+    gap: 8px;
+  }
+  .fields label {
+    flex-basis: 108px;
+  }
+  h2 {
+    font-size: 18px;
+  }
+  .field span {
+    padding-right: 10px;
+  }
+  .field input {
+    padding-left: 11px;
+  }
+  .steps {
+    flex-wrap: wrap;
+  }
+  .steps svg:first-child {
+    width: 56px;
+  }
+}
+.field small {
+  flex: none;
+  white-space: nowrap;
+}
