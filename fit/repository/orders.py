@@ -123,3 +123,11 @@ class PgEvents:
             WHERE r.shop=%s AND checked_at<now()-interval '1 day'""",
             (self.shop,),
         )
+
+    def current(self) -> bool:
+        return self.db.execute(
+            """SELECT coalesce(bool_and(complete AND expected IS NOT NULL AND
+                abs(delivered-expected)<=0.01 * expected), false) AND max(day)>=CURRENT_DATE-1 AS ok
+            FROM reconciliation WHERE shop=%s AND day>=CURRENT_DATE-30 AND day<CURRENT_DATE""",
+            (self.shop,),
+        ).fetchone()["ok"]

@@ -7,6 +7,7 @@ from psycopg import OperationalError
 from psycopg.conninfo import conninfo_to_dict
 from psycopg_pool import PoolTimeout
 
+from fit.adapters.model import ModelClient
 from fit.adapters.storage import S3, PrivateDirectory
 from fit.repository.pg import Database
 from fit.service.access import Access, Credentials
@@ -41,10 +42,24 @@ def app():
     database, shops, store = config()
     access = Access(database.transaction, shops)
 
+    scorers = {}
+    for name, cfg in shops.items():
+        if cfg.model_url and cfg.model_key:
+            if os.environ.get("TF_ENV", "production") not in {
+                "development",
+                "test",
+            } and not cfg.model_url.startswith("https://"):
+                raise ValueError("model TLS required")
+            scorers[name] = ModelClient(cfg.model_url, cfg.model_key)
+
     @contextmanager
     def resources():
-        with database.pool:
-            yield
+        try:
+            with database.pool:
+                yield
+        finally:
+            for scorer in scorers.values():
+                scorer.close()
 
     def ready():
         try:
@@ -55,7 +70,7 @@ def app():
 
     return create_app(
         access,
-        Recommend(database.transaction),
+        Recommend(database.transaction, scorers),
         ImportCatalog(database.transaction, store),
         resources,
         ready,

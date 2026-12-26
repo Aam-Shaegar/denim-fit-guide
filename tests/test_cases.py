@@ -9,6 +9,7 @@ import pytest
 from fit.domain.fit import FitScore
 from fit.service.cases import Recommend, select
 from fit.service.ports import Actor, Conflict, Forbidden, Prediction, Snapshot
+from fit.service.rollout import Release
 from tests.test_fit import anna, jeans
 
 SHOPPER = Actor("sample", "s_205", "v1", "shopper")
@@ -31,6 +32,15 @@ class Memory:
             raise Conflict("idempotency")
         return res
 
+    def release(self):
+        return Release("v1", "live", ["B"])
+
+    def record_trial(self, decision_id, trial):
+        self.trial = trial
+
+    def capture(self, decision_id, features):
+        self.vectors = features
+
     def hip_rating(self):
         return None
 
@@ -49,10 +59,9 @@ class Reverse:
     def __init__(self, extra=False):
         self.extra = extra
 
-    def score_batch(self, req, options):
+    def score_batch(self, options, version):
         scores = [
-            FitScore(x.item.sku, 0.89 if x.item.sku == jeans().sku else 0.65, 0.3)
-            for x in reversed(options)
+            FitScore(x.sku, 0.89 if x.sku == jeans().sku else 0.65, 0.3) for x in reversed(options)
         ]
         if self.extra:
             scores.append(FitScore("unknown", 1, 0))
@@ -61,9 +70,9 @@ class Reverse:
 
 def test_batch():
     store = Memory()
-    res = Recommend(store.transaction, Reverse()).execute(SHOPPER, "K", anna())
+    res = Recommend(store.transaction, {"sample": Reverse()}).execute(SHOPPER, "K", anna())
     assert res["selected_sku"] == jeans().sku
-    res = Recommend(store.transaction, Reverse(True)).execute(SHOPPER, "K2", anna())
+    res = Recommend(store.transaction, {"sample": Reverse(True)}).execute(SHOPPER, "K2", anna())
     assert (
         res["status"] == "compare"
         and res["model_version"] is None

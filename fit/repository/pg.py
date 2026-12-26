@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import datetime
 
 from psycopg import Connection
@@ -7,11 +8,13 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from fit.domain.features import Features
 from fit.domain.fit import Garment, Measurement, Method, Variant, VariantKey, Zone
 from fit.repository.orders import PgEvents
 from fit.repository.people import PgOperations, PgProfiles
 from fit.repository.sessions import PgSessions
 from fit.service.ports import Actor, Conflict, Job, Missing, Problem, Snapshot
+from fit.service.rollout import Release, Trial
 
 
 class Scoped:
@@ -191,6 +194,44 @@ class PgDecisionStore(Scoped):
         if not row or row["fingerprint"] != digest or row["answer"] is None:
             raise Conflict("idempotency")
         return row["answer"]
+
+    def release(self):
+        row = self.db.execute(
+            "SELECT version,mode,brands FROM rollout WHERE shop=%s AND mode!='off'", (self.shop,)
+        ).fetchone()
+        return Release(**row) if row else None
+
+    def record_trial(self, decision_id: str, trial: Trial):
+        self.db.execute(
+            "INSERT INTO scoring_run VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
+            (
+                self.shop,
+                decision_id,
+                trial.release.version,
+                trial.release.mode,
+                trial.latency,
+                trial.shown,
+                trial.same_first,
+                trial.failure,
+            ),
+        )
+
+    def capture(self, decision_id: str, features: list[Features]):
+        allowed = self.db.execute(
+            """SELECT 1 FROM profile WHERE shop=%s AND owner_id=%s AND training
+             AND deleted_at IS NULL FOR SHARE""",
+            (self.shop, self.actor.owner),
+        ).fetchone()
+        if not allowed:
+            return
+        with self.db.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO training_input(shop,owner_id,decision_id,sku,features) VALUES(%s,%s,%s,%s,%s)",
+                [
+                    (self.shop, self.actor.owner, decision_id, f.sku, Jsonb(asdict(f)))
+                    for f in features
+                ],
+            )
 
     def hip_rating(self) -> str | None:
         row = self.db.execute(

@@ -1,0 +1,62 @@
+from dataclasses import dataclass
+from hashlib import sha256
+from time import perf_counter
+
+from fit.domain.features import Features
+from fit.domain.fit import FitScore
+from fit.service.ports import Actor, FitScorer, Unavailable
+
+
+@dataclass(frozen=True)
+class Release:
+    version: str
+    mode: str
+    brands: list[str]
+
+    def show(self, actor: Actor) -> bool:
+        if self.mode == "live":
+            return True
+        bucket = (
+            int.from_bytes(sha256(f"{actor.shop}:{actor.owner}:canary".encode()).digest()[:8]) % 100
+        )
+        return self.mode == "canary" and bucket < 5
+
+
+@dataclass(frozen=True)
+class Trial:
+    release: Release
+    latency: float
+    shown: bool
+    same_first: bool | None
+    failure: str | None
+
+
+def match_scores(rows: list[Features], scores: list[FitScore]) -> dict[str, FitScore]:
+    by_sku = {s.sku: s for s in scores if s.valid()}
+    if len(by_sku) != len(scores) or set(by_sku) != {x.sku for x in rows}:
+        raise Unavailable("invalid_batch")
+    return by_sku
+
+
+def evaluate(
+    actor: Actor,
+    release: Release,
+    scorer: FitScorer | None,
+    features: list[Features],
+    baseline: str,
+):
+    start = perf_counter()
+    try:
+        if not scorer:
+            raise Unavailable("model_offline")
+        prediction = scorer.score_batch(features, release.version)
+        if prediction.version != release.version:
+            raise Unavailable("incompatible")
+        scores = match_scores(features, prediction.scores)
+    except Unavailable as e:
+        return None, Trial(release, (perf_counter() - start) * 1000, False, None, str(e))
+    shown = release.show(actor)
+    same = max(scores, key=lambda k: scores[k].fit) == baseline
+    return (scores if shown else None), Trial(
+        release, (perf_counter() - start) * 1000, shown, same, None
+    )

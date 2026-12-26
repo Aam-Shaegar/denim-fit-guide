@@ -21,6 +21,8 @@ class Credentials:
     integration_key: str
     event_key: str
     factors: dict[str, str] | None = None
+    model_url: str | None = None
+    model_key: str | None = None
 
     def __post_init__(self):
         if (

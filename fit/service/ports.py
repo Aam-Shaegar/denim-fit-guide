@@ -4,13 +4,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
+from fit.domain.features import Features
 from fit.domain.outcomes import OrderEvent
 
 if TYPE_CHECKING:
     from fit.service.access import Sessions
     from fit.service.people import OperationsRepository, ProfileRepository
+    from fit.service.rollout import Release, Trial
 
-from fit.domain.fit import Compared, FitScore, Request, Variant
+from fit.domain.fit import FitScore, Variant
 
 
 class Conflict(Exception):
@@ -77,13 +79,16 @@ class CatalogRepository(Protocol):
 
 
 class DecisionStore(Protocol):
+    def release(self) -> Release | None: ...
+    def record_trial(self, decision_id: str, trial: Trial) -> None: ...
+    def capture(self, decision_id: str, features: list[Features]) -> None: ...
     def hip_rating(self) -> str | None: ...
     def claim(self, key: str, digest: str) -> dict | None: ...
     def complete(self, key: str, result: dict) -> None: ...
 
 
 class FitScorer(Protocol):
-    def score_batch(self, req: Request, options: list[Compared]) -> Prediction: ...
+    def score_batch(self, rows: list[Features], version: str) -> Prediction: ...
 
 
 class StockGateway(Protocol):
@@ -102,6 +107,7 @@ class EventStore(Protocol):
     def until(self, as_of: datetime) -> list[OrderEvent]: ...
     def reconcile(self, day: str, expected: int, complete: bool) -> dict: ...
     def reconcile_daily(self) -> None: ...
+    def current(self) -> bool: ...
 
 
 class Unit(Protocol):

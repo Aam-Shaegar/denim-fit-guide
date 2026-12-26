@@ -36,12 +36,6 @@ def test_tf07(api):
         for f in ["waist", "delta", "owner", "reference", "candidates", "session_id"]
     )
     assert c.get(diagnostic, headers=token(api, "support", shop="alt")).status_code == 404
-    with api.db.pool.connection() as conn:
-        conn.execute(
-            """INSERT INTO training_input(shop,owner_id,decision_id,sku,features)
-            VALUES('sample','v1',%s,'B410-30-32','[5,0]') ON CONFLICT DO NOTHING""",
-            (decision,),
-        )
     use = People(api.db.transaction)
     assert use.training(WORKER)
     assert c.delete(profile, headers=h).status_code == 202

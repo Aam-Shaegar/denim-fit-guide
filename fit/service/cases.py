@@ -4,20 +4,15 @@ from collections.abc import Callable
 from dataclasses import asdict
 from uuid import uuid4
 
-from fit.domain.fit import Compared, FitPolicy, FitScore, Request
+from fit.domain.features import FeatureBuilder
+from fit.domain.fit import Compared, FitPolicy, Request
 from fit.domain.outcomes import OrderEvent
-from fit.service.ports import Actor, BlobStore, FitScorer, Transactions, Unavailable
+from fit.service.ports import Actor, BlobStore, FitScorer, Transactions
+from fit.service.rollout import evaluate
 
 
 def fingerprint(obj: dict) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
-
-
-def match_scores(options: list[Compared], scores: list[FitScore]) -> dict[str, FitScore]:
-    by_sku = {s.sku: s for s in scores if s.valid()}
-    if len(by_sku) != len(scores) or set(by_sku) != {x.item.sku for x in options}:
-        raise Unavailable("invalid_batch")
-    return by_sku
 
 
 def candidate(option: Compared) -> dict:
@@ -42,11 +37,11 @@ class Recommend:
     def __init__(
         self,
         transactions: Transactions,
-        scorer: FitScorer | None = None,
+        scorers: dict[str, FitScorer] | None = None,
         identify: Callable[[], str] = decision_id,
     ):
         self.transactions = transactions
-        self.scorer = scorer
+        self.scorers = scorers or {}
         self.identify = identify
         self.policy = FitPolicy()
 
@@ -60,16 +55,19 @@ class Recommend:
             previous = tx.decisions.hip_rating() if req.reference.hip else None
             shift = {"tight": 10, "loose": -10}.get(previous, 0)
             options = self.policy.compare(req, snap.items, shift)
+            vectors = [FeatureBuilder().build(req, c, shift) for c in options]
             scores = None
+            trial = None
             version = None
             fallback = None
-            if self.scorer and options:
-                try:
-                    batch = self.scorer.score_batch(req, options)
-                    scores = match_scores(options, batch.scores)
-                    version = batch.version
-                except Unavailable as e:
-                    fallback = str(e)
+            release = tx.decisions.release()
+            if release and vectors and all(v.brand in release.brands for v in vectors):
+                first = min(options, key=lambda c: (c.loss, c.item.sku)).item.sku
+                scores, trial = evaluate(
+                    actor, release, self.scorers.get(actor.shop), vectors, first
+                )
+                version = release.version if scores else None
+                fallback = trial.failure if release.show(actor) else None
             verdict = self.policy.decide(req, options, scores)
             candidates = [candidate(c) for c in verdict.candidates]
             response = {
@@ -91,6 +89,10 @@ class Recommend:
                 "required_measurement": verdict.required,
             }
             tx.decisions.complete(key, response)
+            if trial:
+                tx.decisions.record_trial(response["decision_id"], trial)
+            if vectors:
+                tx.decisions.capture(response["decision_id"], vectors)
             return response
 
 
