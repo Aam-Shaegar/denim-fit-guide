@@ -5,7 +5,8 @@ from dataclasses import asdict
 from uuid import uuid4
 
 from fit.domain.fit import Compared, FitPolicy, FitScore, Request
-from fit.service.ports import Actor, BlobStore, FitScorer, OrderEvent, Transactions, Unavailable
+from fit.domain.outcomes import OrderEvent
+from fit.service.ports import Actor, BlobStore, FitScorer, Transactions, Unavailable
 
 
 def fingerprint(obj: dict) -> str:
@@ -56,7 +57,9 @@ class Recommend:
             if saved is not None:
                 return saved
             snap = tx.catalog.snapshot(req.style_id)
-            options = self.policy.compare(req, snap.items)
+            previous = tx.decisions.hip_rating() if req.reference.hip else None
+            shift = {"tight": 10, "loose": -10}.get(previous, 0)
+            options = self.policy.compare(req, snap.items, shift)
             scores = None
             version = None
             fallback = None

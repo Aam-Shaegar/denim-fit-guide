@@ -17,6 +17,7 @@ def run():
                 try:
                     with db.transaction(actor) as tx:
                         tx.sessions.sweep()
+                        tx.events.reconcile_daily()
                         busy = bool(tx.profiles.purge()) or busy
                     busy = worker.run(actor) or busy
                 except Exception as exc:

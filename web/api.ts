@@ -79,6 +79,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/events": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["record_v1_events_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/grid/{style}": {
     parameters: {
       query?: never;
@@ -255,6 +271,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/reconcile": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["reconcile_v1_reconcile_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/session": {
     parameters: {
       query?: never;
@@ -391,6 +423,36 @@ export interface components {
       active: boolean;
       origin: string;
     };
+    Event: {
+      corrects?: components["schemas"]["Identifier"] | null;
+      decision_id?: components["schemas"]["Identifier"] | null;
+      event_id: components["schemas"]["Identifier"];
+      exchange_parent_id?: components["schemas"]["Identifier"] | null;
+      kind:
+        | "purchase"
+        | "delivery"
+        | "cancel"
+        | "open"
+        | "close"
+        | "return"
+        | "exchange"
+        | "feedback"
+        | "correct";
+      line_id: components["schemas"]["Identifier"];
+      margin_kopecks?: number;
+      occurred_at: string;
+      order_id?: components["schemas"]["Identifier"] | null;
+      quantity?: number;
+      ratings?: {
+        [key: string]: "tight" | "fits" | "loose";
+      };
+      reason?: ("size" | "color" | "defect" | "other" | "unknown") | null;
+      schema_version: 1;
+      sku: components["schemas"]["Identifier"];
+      style_id?: components["schemas"]["Identifier"] | null;
+      visit_id?: components["schemas"]["Identifier"] | null;
+      window_days?: number;
+    };
     Grant: {
       owner: components["schemas"]["Identifier"];
       role:
@@ -445,6 +507,11 @@ export interface components {
       reference: components["schemas"]["Reference"];
       session_id: components["schemas"]["Identifier"];
       style_id: components["schemas"]["Identifier"];
+    };
+    Reconcile: {
+      complete: boolean;
+      day: string;
+      delivered: number;
     };
     Reference: {
       cut?: "straight" | "wide" | "slim" | "tapered";
@@ -614,6 +681,41 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["Grant"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  record_v1_events_post: {
+    parameters: {
+      query?: never;
+      header: {
+        "x-shop": components["schemas"]["Identifier"];
+        "x-timestamp": number;
+        "x-signature": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Event"];
       };
     };
     responses: {
@@ -981,6 +1083,40 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  reconcile_v1_reconcile_post: {
+    parameters: {
+      query?: never;
+      header: {
+        "x-shop": components["schemas"]["Identifier"];
+        "x-store-key": string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Reconcile"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
       };
       422: {
         headers: {

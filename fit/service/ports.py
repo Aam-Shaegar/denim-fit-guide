@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
 
+from fit.domain.outcomes import OrderEvent
+
 if TYPE_CHECKING:
     from fit.service.access import Sessions
     from fit.service.people import OperationsRepository, ProfileRepository
@@ -52,21 +54,6 @@ class Prediction:
 
 
 @dataclass(frozen=True)
-class OrderEvent:
-    event_id: str
-    line_id: str
-    sku: str
-    kind: str
-    occurred_at: datetime
-    quantity: int = 1
-    decision_id: str | None = None
-    exchange_parent_id: str | None = None
-    reason: str | None = None
-    window_days: int = 14
-    schema_version: int = 1
-
-
-@dataclass(frozen=True)
 class Job:
     id: int
     digest: str
@@ -90,6 +77,7 @@ class CatalogRepository(Protocol):
 
 
 class DecisionStore(Protocol):
+    def hip_rating(self) -> str | None: ...
     def claim(self, key: str, digest: str) -> dict | None: ...
     def complete(self, key: str, result: dict) -> None: ...
 
@@ -111,6 +99,9 @@ class BlobStore(Protocol):
 
 class EventStore(Protocol):
     def record(self, event: OrderEvent) -> bool: ...
+    def until(self, as_of: datetime) -> list[OrderEvent]: ...
+    def reconcile(self, day: str, expected: int, complete: bool) -> dict: ...
+    def reconcile_daily(self) -> None: ...
 
 
 class Unit(Protocol):

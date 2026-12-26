@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from fit.domain.fit import Garment, Measurement, Method, Variant, VariantKey, Zone
+from fit.repository.orders import PgEvents
 from fit.repository.people import PgOperations, PgProfiles
 from fit.repository.sessions import PgSessions
 from fit.service.ports import Actor, Conflict, Job, Missing, Problem, Snapshot
@@ -191,6 +192,20 @@ class PgDecisionStore(Scoped):
             raise Conflict("idempotency")
         return row["answer"]
 
+    def hip_rating(self) -> str | None:
+        row = self.db.execute(
+            """SELECT e.payload->'ratings'->>'hip' AS rating
+            FROM history_link h JOIN profile p USING(shop,owner_id)
+            JOIN order_line l USING(shop,decision_id) JOIN order_event e USING(shop,line_id)
+            WHERE h.shop=%s AND h.owner_id=%s AND p.history AND p.deleted_at IS NULL
+            AND e.kind='feedback' AND e.payload->'ratings'->>'hip' IS NOT NULL AND e.occurred_at<=now()
+            AND EXISTS (SELECT 1 FROM order_event d WHERE d.shop=l.shop AND d.line_id=l.line_id
+                AND d.kind='delivery' AND d.occurred_at<=e.occurred_at)
+            ORDER BY e.occurred_at DESC,e.received_at DESC LIMIT 1""",
+            (self.shop, self.actor.owner),
+        ).fetchone()
+        return row["rating"] if row else None
+
     def complete(self, key: str, result: dict):
         self.db.execute(
             """INSERT INTO decision(shop,decision_id,catalog_version,policy_version,model_version,
@@ -207,6 +222,12 @@ class PgDecisionStore(Scoped):
                 result["method"],
                 [c["source"] for c in result["candidates"]],
             ),
+        )
+        self.db.execute(
+            """INSERT INTO history_link(shop,owner_id,decision_id)
+            SELECT shop,owner_id,%s FROM profile WHERE shop=%s AND owner_id=%s AND history AND deleted_at IS NULL
+            FOR SHARE""",
+            (result["decision_id"], self.shop, self.actor.owner),
         )
         updated = self.db.execute(
             """UPDATE replay SET answer=%s,state='done' WHERE shop=%s AND session_id=%s AND request_key=%s AND state='processing'""",
@@ -237,6 +258,7 @@ class PgUnit:
         self.decisions = PgDecisionStore(db, actor)
         self.stock = PgStock(db, actor)
         self.sessions = PgSessions(db, actor)
+        self.events = PgEvents(db, actor)
         self.operations = PgOperations(db, actor)
         self.profiles = PgProfiles(db, actor)
 

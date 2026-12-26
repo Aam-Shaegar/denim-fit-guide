@@ -2,8 +2,10 @@ import hashlib
 import hmac
 import os
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from secrets import token_hex
+from time import time
+from typing import Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -15,8 +17,21 @@ from fit.factory import config
 from fit.service.access import Access
 from fit.service.cases import ImportCatalog
 from fit.service.catalog import CatalogWorker
+from fit.service.events import signature
 from fit.service.ports import Actor
+from fit.transport.events import Event
+from fit.transport.schema import Identifier, Input
 from ops.example import sample
+
+
+class Fitting(Input):
+    line: Identifier
+    sku: Literal["B410-29-32", "B410-30-32"]
+    decision: Identifier | None = None
+    visit: Identifier | None = None
+    start: datetime
+    feedback: dict[str, Literal["fits", "tight", "loose"]] | None = None
+    exchange: bool = False
 
 
 def app():
@@ -114,6 +129,57 @@ def app():
     def buy(sku: str):
         with db.transaction(merchant) as tx:
             return {"available": sku in {"B410-29-32", "B410-30-32"} and tx.stock.check(sku) > 0}
+
+    @site.post("/lab/fitting")
+    async def fitting(payload: Fitting):
+        if not payload.start.tzinfo or payload.start > datetime.now(UTC) + timedelta(seconds=30):
+            raise HTTPException(422)
+        if payload.feedback and set(payload.feedback) != {"waist", "hip", "inseam"}:
+            raise HTTPException(422)
+        changes = [("purchase", 0), ("delivery", 175000)]
+        if payload.feedback:
+            changes.append(("feedback", 0))
+            if payload.exchange:
+                changes.extend([("open", 0), ("exchange", -196000)])
+        for index, (kind, margin) in enumerate(changes):
+            child = kind == "exchange"
+            sku = (
+                ("B410-30-32" if payload.sku == "B410-29-32" else "B410-29-32")
+                if child
+                else payload.sku
+            )
+            event = Event(
+                schema_version=1,
+                event_id=payload.line + "-" + kind,
+                kind=kind,
+                line_id=payload.line + "-r" if child else payload.line,
+                order_id=payload.line,
+                style_id="B-410-blue",
+                sku=sku,
+                decision_id=payload.decision,
+                visit_id=payload.visit,
+                exchange_parent_id=payload.line if child else None,
+                reason="size" if child else None,
+                margin_kopecks=margin,
+                ratings=payload.feedback if kind == "feedback" else {},
+                occurred_at=payload.start + timedelta(microseconds=index),
+            )
+            raw = event.model_dump_json().encode()
+            stamp = int(time())
+            value = signature(shops["sample"].event_key, "sample", stamp, raw)
+            res = await site.state.client.post(
+                "/v1/events",
+                content=raw,
+                headers={
+                    "X-Shop": "sample",
+                    "X-Timestamp": str(stamp),
+                    "X-Signature": value,
+                    "Content-Type": "application/json",
+                },
+            )
+            if not res.is_success:
+                raise HTTPException(res.status_code)
+        return {"ok": True}
 
     @site.post("/lab/scene/{name}")
     def action(name: str):

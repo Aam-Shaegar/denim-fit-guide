@@ -12,7 +12,45 @@ const sizes = Array.from(
 );
 const preset = new URLSearchParams(location.search);
 const disabled = preset.get("widget") === "off";
-type Line = { sku: string; decision?: string };
+type Line = { sku: string; decision?: string; visit?: string };
+type Fitting = Line & { line: string; start: string };
+let pending: Fitting | undefined;
+const form = byId<HTMLFormElement>("fitting");
+const receipt = byId("receipt");
+async function submitFit(
+  item: Fitting,
+  feedback?: Record<string, string>,
+  exchange = false,
+) {
+  const res = await fetch("/lab/fitting", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...item, feedback, exchange }),
+    signal: AbortSignal.timeout(7000),
+  });
+  if (!res.ok) throw new Error("event");
+}
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  if (!pending) return;
+  const data = new FormData(form);
+  const exchange = data.has("exchange");
+  const feedback = Object.fromEntries(
+    ["waist", "hip", "inseam"].map((k) => [k, String(data.get(k))]),
+  );
+  try {
+    await submitFit(pending, feedback, exchange);
+    receipt.textContent = exchange
+      ? "Оценка сохранена. Обмен связан с исходной парой."
+      : "Оценка сохранена.";
+    pending = undefined;
+    form.hidden = true;
+    form.reset();
+    save();
+  } catch {
+    receipt.textContent = "Не удалось записать оценку. Повторите отправку.";
+  }
+};
 let cart: Line[] = JSON.parse(localStorage.getItem("denim-cart") ?? "[]");
 let selected: Line | undefined;
 const status = byId("selection");
@@ -36,7 +74,32 @@ function save() {
       cart.splice(i, 1);
       save();
     };
-    row.append(remove);
+    const deliver = document.createElement("button");
+    deliver.textContent = "Провести выдачу на стенде";
+    deliver.className = "link deliver";
+    deliver.disabled = !!pending;
+    const delivery = {
+      ...item,
+      line: crypto.randomUUID(),
+      start: new Date().toISOString(),
+    };
+    deliver.onclick = async () => {
+      if (pending) return;
+      pending = delivery;
+      deliver.disabled = true;
+      try {
+        await submitFit(delivery);
+        cart = cart.filter((x) => x !== item);
+        save();
+        form.hidden = false;
+        receipt.textContent = "";
+      } catch {
+        pending = undefined;
+        deliver.disabled = false;
+        receipt.textContent = "Не удалось провести выдачу. Повторите попытку.";
+      }
+    };
+    row.append(remove, deliver);
     target.append(row);
   });
 }

@@ -11,6 +11,7 @@ from fit.domain.fit import SizeError
 from fit.service.access import Access, RateLimit
 from fit.service.cases import ImportCatalog, Recommend, grid_info, select, stock_update
 from fit.service.ports import Actor, Conflict, Forbidden, Missing, Unavailable
+from fit.transport.events import register_events
 from fit.transport.people import register_people
 from fit.transport.schema import Identifier, Recommendation, Result, Session, SessionRequest, Stock
 
@@ -124,4 +125,5 @@ def create_app(
         return grid_info(access.transactions, actor, style)
 
     register_people(app, access, visitor, merchant, imports)
+    register_events(app, access, merchant)
     return app

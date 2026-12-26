@@ -31,6 +31,9 @@ class Memory:
             raise Conflict("idempotency")
         return res
 
+    def hip_rating(self):
+        return None
+
     def complete(self, key, result):
         self.requests[self.scope, key] = (self.requests[self.scope, key][0], result)
 

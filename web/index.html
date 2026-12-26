@@ -135,6 +135,40 @@
       </form>
       <h2>Корзина</h2>
       <div id="items"></div>
+      <p id="receipt" role="status"></p>
+      <form id="fitting" hidden>
+        <h2>Как сели джинсы?</h2>
+        <p>Покупка и выдача записаны на локальном стенде.</p>
+        <label
+          >Пояс<select name="waist" required>
+            <option value="">Выберите</option>
+            <option value="fits">Подошёл</option>
+            <option value="tight">Тесно</option>
+            <option value="loose">Свободно</option>
+          </select></label
+        >
+        <label
+          >Бёдра<select name="hip" required>
+            <option value="">Выберите</option>
+            <option value="fits">Подошли</option>
+            <option value="tight">Тесно</option>
+            <option value="loose">Свободно</option>
+          </select></label
+        >
+        <label
+          >Длина<select name="inseam" required>
+            <option value="">Выберите</option>
+            <option value="fits">Подошла</option>
+            <option value="tight">Коротко</option>
+            <option value="loose">Длинно</option>
+          </select></label
+        >
+        <label
+          ><input type="checkbox" name="exchange" />Оформить размерный обмен на
+          стенде</label
+        >
+        <button class="basket">Записать оценку</button>
+      </form>
     </dialog>
   </body>
 </html>

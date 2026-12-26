@@ -26,6 +26,8 @@ class PgProfiles:
         )
         if not row.rowcount:
             raise Conflict("deleted")
+        if not history:
+            self.db.execute("DELETE FROM history_link WHERE shop=%s AND owner_id=%s", self.scope)
         if not training:
             self.db.execute("DELETE FROM training_input WHERE shop=%s AND owner_id=%s", self.scope)
 
@@ -90,6 +92,7 @@ class PgProfiles:
         if not task:
             return 0
         scope = (self.shop, task["dedup"])
+        self.db.execute("DELETE FROM history_link WHERE shop=%s AND owner_id=%s", scope)
         self.db.execute("DELETE FROM reference_item WHERE shop=%s AND owner_id=%s", scope)
         self.db.execute("DELETE FROM training_input WHERE shop=%s AND owner_id=%s", scope)
         self.db.execute(

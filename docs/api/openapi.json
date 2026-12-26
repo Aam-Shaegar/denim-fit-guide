@@ -356,6 +356,174 @@
         "title": "Domain",
         "type": "object"
       },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "corrects": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "exchange_parent_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "purchase",
+              "delivery",
+              "cancel",
+              "open",
+              "close",
+              "return",
+              "exchange",
+              "feedback",
+              "correct"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "line_id": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "margin_kopecks": {
+            "default": 0,
+            "maximum": 1000000000.0,
+            "minimum": -1000000000.0,
+            "title": "Margin Kopecks",
+            "type": "integer"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantity": {
+            "default": 1,
+            "maximum": 10000.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "ratings": {
+            "additionalProperties": {
+              "enum": [
+                "tight",
+                "fits",
+                "loose"
+              ],
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "hip",
+                "waist",
+                "inseam",
+                "rise"
+              ]
+            },
+            "title": "Ratings",
+            "type": "object"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "size",
+                  "color",
+                  "defect",
+                  "other",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "schema_version": {
+            "const": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "sku": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "style_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visit_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "window_days": {
+            "default": 14,
+            "maximum": 365.0,
+            "minimum": 0.0,
+            "title": "Window Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "event_id",
+          "line_id",
+          "sku",
+          "kind",
+          "occurred_at"
+        ],
+        "title": "Event",
+        "type": "object"
+      },
       "Grant": {
         "additionalProperties": false,
         "properties": {
@@ -721,6 +889,33 @@
           "session_id"
         ],
         "title": "Recommendation",
+        "type": "object"
+      },
+      "Reconcile": {
+        "additionalProperties": false,
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "delivered": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Delivered",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "delivered",
+          "complete"
+        ],
+        "title": "Reconcile",
         "type": "object"
       },
       "Reference": {
@@ -1172,6 +1367,70 @@
           }
         ],
         "summary": "Grant"
+      }
+    },
+    "/v1/events": {
+      "post": {
+        "operationId": "record_v1_events_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shop",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-timestamp",
+            "required": true,
+            "schema": {
+              "title": "X-Timestamp",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-signature",
+            "required": true,
+            "schema": {
+              "title": "X-Signature",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Event"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record"
       }
     },
     "/v1/grid/{style}": {
@@ -1678,6 +1937,61 @@
           }
         ],
         "summary": "Explain"
+      }
+    },
+    "/v1/reconcile": {
+      "post": {
+        "operationId": "reconcile_v1_reconcile_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shop",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-store-key",
+            "required": true,
+            "schema": {
+              "title": "X-Store-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reconcile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reconcile"
       }
     },
     "/v1/session": {

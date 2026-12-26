@@ -152,6 +152,18 @@ try {
   const decision = (await page.locator(".details").innerText()).match(
     /d_[a-f0-9]+/,
   )[0];
+  await button("Выбрать W30/L32").click();
+  await button("Добавить в корзину").click();
+  await text("W30/L32 в корзине.").waitFor();
+  await button("Корзина 2").click();
+  await button("Провести выдачу на стенде").last().click();
+  await page.locator("#fitting select[name=waist]").selectOption("fits");
+  await page.locator("#fitting select[name=hip]").selectOption("tight");
+  await page.locator("#fitting select[name=inseam]").selectOption("fits");
+  await page.locator("#fitting input").check();
+  await button("Записать оценку").click();
+  await text("Оценка сохранена. Обмен связан с исходной парой.").waitFor();
+  console.log("TF-08 signed purchase, delivery, feedback and linked exchange");
   await page.goto(origin + "/portal.html");
   const switchRole = async (role) =>
     page.getByLabel("Роль на локальном стенде").selectOption(role);
