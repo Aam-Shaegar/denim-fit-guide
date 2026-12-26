@@ -1,0 +1,75 @@
+import hashlib
+import hmac
+import re
+import secrets
+from dataclasses import dataclass
+from typing import Protocol
+from uuid import uuid4
+
+from fit.service.ports import Actor, Forbidden, Transactions
+
+
+class RateLimit(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Credentials:
+    integration_key: str
+    event_key: str
+
+    def __post_init__(self):
+        if (
+            len(self.integration_key) < 32
+            or len(self.event_key) < 32
+            or self.event_key == self.integration_key
+        ):
+            raise ValueError("distinct server credentials required")
+
+
+class Sessions(Protocol):
+    def create(self, session: Actor, origin: str, digest: str) -> None: ...
+    def find(self, digest: str, origin: str | None, limit: int) -> Actor: ...
+    def revoke(self, session: str) -> None: ...
+    def sweep(self) -> None: ...
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class Access:
+    def __init__(self, transactions: Transactions, shops: dict[str, Credentials], limit: int = 120):
+        self.transactions = transactions
+        self.shops = shops
+        self.limit = limit
+
+    def merchant(self, shop: str, key: str) -> Actor:
+        creds = self.shops.get(shop)
+        if not creds or not hmac.compare_digest(creds.integration_key.encode(), key.encode()):
+            raise Forbidden("merchant")
+        return Actor(shop, "server", "merchant", "integration")
+
+    def issue(self, merchant: Actor, owner: str, origin: str, role: str = "shopper") -> dict:
+        merchant.allow("integration")
+        session = Actor(merchant.shop, "s_" + uuid4().hex, owner, role)
+        token = merchant.shop + "." + secrets.token_urlsafe(32)
+        with self.transactions(merchant) as tx:
+            tx.sessions.create(session, origin, hash_token(token))
+        return {
+            "session_id": session.session,
+            "access_token": token,
+            "expires_in": 900,
+            "role": role,
+        }
+
+    def authenticate(self, token: str, origin: str | None) -> Actor:
+        shop, sep, part = token.partition(".")
+        if not sep or shop not in self.shops or not re.fullmatch(r"[a-zA-Z0-9_-]{43}", part):
+            raise Forbidden("token")
+        with self.transactions(Actor(shop, "", "", "auth")) as tx:
+            return tx.sessions.find(hash_token(token), origin, self.limit)
+
+    def close(self, actor: Actor):
+        with self.transactions(actor) as tx:
+            tx.sessions.revoke(actor.session)

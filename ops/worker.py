@@ -1,0 +1,28 @@
+import logging
+from time import sleep
+
+from fit.factory import config
+from fit.service.catalog import CatalogWorker
+from fit.service.ports import Actor
+
+
+def run():
+    db, shops, store = config()
+    worker = CatalogWorker(db.transaction, store)
+    with db.pool:
+        while True:
+            busy = False
+            for shop in shops:
+                actor = Actor(shop, "worker", "jobs", "worker")
+                try:
+                    with db.transaction(actor) as tx:
+                        tx.sessions.sweep()
+                    busy = worker.run(actor) or busy
+                except Exception as exc:
+                    logging.error("worker %s %s", shop, type(exc).__name__)
+            if not busy:
+                sleep(2)
+
+
+if __name__ == "__main__":
+    run()

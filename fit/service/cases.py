@@ -119,3 +119,19 @@ def select(transactions: Transactions, actor: Actor, sku: str) -> bool:
     actor.allow("shopper")
     with transactions(actor) as tx:
         return tx.stock.check(sku) > 0
+
+
+def stock_update(transactions: Transactions, actor: Actor, sku: str, quantity: int, observed_at):
+    actor.allow("integration")
+    with transactions(actor) as tx:
+        tx.stock.update(sku, quantity, observed_at)
+
+
+def grid_info(transactions: Transactions, actor: Actor, style: str) -> dict:
+    actor.allow("shopper", "technologist")
+    with transactions(actor) as tx:
+        snap = tx.catalog.snapshot(style)
+    return {
+        "catalog_version": snap.version,
+        "items": [asdict(v) for v in snap.items if v.garment.comparable()],
+    }

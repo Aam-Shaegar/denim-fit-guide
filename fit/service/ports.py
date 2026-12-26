@@ -2,7 +2,10 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from fit.service.access import Sessions
 
 from fit.domain.fit import Compared, FitScore, Request, Variant
 
@@ -96,6 +99,7 @@ class FitScorer(Protocol):
 
 class StockGateway(Protocol):
     def check(self, sku: str) -> int: ...
+    def update(self, sku: str, quantity: int, observed_at: datetime) -> None: ...
 
 
 class BlobStore(Protocol):
@@ -112,6 +116,7 @@ class Unit(Protocol):
     catalog: CatalogRepository
     decisions: DecisionStore
     stock: StockGateway
+    sessions: Sessions
     events: EventStore
 
 

@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from fit.domain.fit import Garment, Measurement, Method, Variant, VariantKey, Zone
+from fit.repository.sessions import PgSessions
 from fit.service.ports import Actor, Conflict, Job, Missing, Problem, Snapshot
 
 
@@ -233,6 +234,7 @@ class PgUnit:
         self.catalog = PgCatalogRepository(db, actor)
         self.decisions = PgDecisionStore(db, actor)
         self.stock = PgStock(db, actor)
+        self.sessions = PgSessions(db, actor)
 
 
 class Database:

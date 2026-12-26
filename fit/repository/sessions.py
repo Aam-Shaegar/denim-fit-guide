@@ -1,0 +1,47 @@
+from fit.service.access import RateLimit
+from fit.service.ports import Actor, Forbidden
+
+
+class PgSessions:
+    def __init__(self, db, actor: Actor):
+        self.db = db
+        self.shop = actor.shop
+
+    def create(self, session: Actor, origin: str, digest: str):
+        result = self.db.execute(
+            """INSERT INTO access_session(shop,session_id,origin,owner_id,role,token_hash)
+            SELECT shop,%s,origin,%s,%s,%s FROM storefront WHERE shop=%s AND origin=%s""",
+            (session.session, session.owner, session.role, digest, self.shop, origin),
+        )
+        if not result.rowcount:
+            raise Forbidden("storefront")
+
+    def find(self, digest: str, origin: str | None, limit: int) -> Actor:
+        row = self.db.execute(
+            """UPDATE access_session SET minute=date_trunc('minute',now()),
+            hits=CASE WHEN minute=date_trunc('minute',now()) THEN hits+1 ELSE 1 END
+            WHERE shop=%s AND token_hash=%s AND expires_at>now() AND origin=coalesce(%s,origin)
+            RETURNING session_id,owner_id,role,hits""",
+            (self.shop, digest, origin),
+        ).fetchone()
+        if not row:
+            raise Forbidden("session")
+        if row["hits"] > limit:
+            raise RateLimit("rate")
+        return Actor(self.shop, row["session_id"], row["owner_id"], row["role"])
+
+    def revoke(self, session: str):
+        self.db.execute(
+            "DELETE FROM access_session WHERE shop=%s AND session_id=%s", (self.shop, session)
+        )
+        self.db.execute("DELETE FROM replay WHERE shop=%s AND session_id=%s", (self.shop, session))
+
+    def sweep(self):
+        self.db.execute(
+            "DELETE FROM access_session WHERE shop=%s AND expires_at<=now()", (self.shop,)
+        )
+        self.db.execute(
+            """DELETE FROM replay r WHERE shop=%s AND (expires_at<=now() OR NOT EXISTS
+            (SELECT 1 FROM access_session s WHERE s.shop=r.shop AND s.session_id=r.session_id))""",
+            (self.shop,),
+        )
