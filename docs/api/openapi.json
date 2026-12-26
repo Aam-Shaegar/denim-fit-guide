@@ -311,6 +311,83 @@
         "title": "Compare",
         "type": "object"
       },
+      "Consent": {
+        "additionalProperties": false,
+        "properties": {
+          "history": {
+            "default": false,
+            "title": "History",
+            "type": "boolean"
+          },
+          "store": {
+            "title": "Store",
+            "type": "boolean"
+          },
+          "training": {
+            "default": false,
+            "title": "Training",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "store"
+        ],
+        "title": "Consent",
+        "type": "object"
+      },
+      "Domain": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "origin": {
+            "maxLength": 250,
+            "pattern": "^https://[a-z0-9][a-z0-9.-]*[a-z0-9](?::[0-9]{1,5})?$",
+            "title": "Origin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin",
+          "active"
+        ],
+        "title": "Domain",
+        "type": "object"
+      },
+      "Grant": {
+        "additionalProperties": false,
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "admin",
+                  "technologist",
+                  "support",
+                  "manager",
+                  "analyst"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          }
+        },
+        "required": [
+          "owner",
+          "role"
+        ],
+        "title": "Grant",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -327,6 +404,64 @@
       "Identifier": {
         "pattern": "^[a-zA-Z0-9_.-]{1,80}$",
         "type": "string"
+      },
+      "Isolation": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "batch": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Batch",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch",
+          "active"
+        ],
+        "title": "Isolation",
+        "type": "object"
+      },
+      "Item": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "label": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Label",
+            "type": "string"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/Reference"
+          },
+          "revision": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "reference"
+        ],
+        "title": "Item",
+        "type": "object"
       },
       "Length": {
         "exclusiveMinimum": 0.0,
@@ -702,6 +837,63 @@
         "title": "SessionRequest",
         "type": "object"
       },
+      "Setting": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "integration_enabled": {
+            "title": "Integration Enabled",
+            "type": "boolean"
+          },
+          "retention_days": {
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Retention Days",
+            "type": "integer"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "enabled",
+          "integration_enabled",
+          "retention_days"
+        ],
+        "title": "Setting",
+        "type": "object"
+      },
+      "StaffLogin": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "origin": {
+            "maxLength": 250,
+            "title": "Origin",
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/Identifier"
+          }
+        },
+        "required": [
+          "owner",
+          "origin",
+          "code"
+        ],
+        "title": "StaffLogin",
+        "type": "object"
+      },
       "Stock": {
         "additionalProperties": false,
         "properties": {
@@ -722,6 +914,32 @@
           "observed_at"
         ],
         "title": "Stock",
+        "type": "object"
+      },
+      "Task": {
+        "additionalProperties": false,
+        "properties": {
+          "batch": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Batch",
+            "type": "string"
+          },
+          "problem": {
+            "enum": [
+              "returns",
+              "measurements",
+              "missing"
+            ],
+            "title": "Problem",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch",
+          "problem"
+        ],
+        "title": "Task",
         "type": "object"
       },
       "ValidationError": {
@@ -763,6 +981,24 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "Verification": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Identifier"
+          }
+        },
+        "required": [
+          "version",
+          "checked"
+        ],
+        "title": "Verification",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -792,6 +1028,150 @@
           }
         },
         "summary": "Readiness"
+      }
+    },
+    "/v1/admin": {
+      "get": {
+        "operationId": "admin_v1_admin_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Admin"
+      }
+    },
+    "/v1/admin/domains": {
+      "put": {
+        "operationId": "domain_v1_admin_domains_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Domain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Domain"
+      }
+    },
+    "/v1/admin/settings": {
+      "put": {
+        "operationId": "configure_v1_admin_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Setting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Configure"
+      }
+    },
+    "/v1/admin/staff": {
+      "put": {
+        "operationId": "grant_v1_admin_staff_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Grant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Grant"
       }
     },
     "/v1/grid/{style}": {
@@ -894,6 +1274,328 @@
           }
         },
         "summary": "Upload"
+      }
+    },
+    "/v1/profile": {
+      "delete": {
+        "operationId": "delete_v1_profile_delete",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete"
+      },
+      "get": {
+        "operationId": "profile_v1_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Profile"
+      }
+    },
+    "/v1/profile/consent": {
+      "put": {
+        "operationId": "consent_v1_profile_consent_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Consent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Consent"
+      }
+    },
+    "/v1/profile/items": {
+      "put": {
+        "operationId": "save_v1_profile_items_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Item"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save"
+      }
+    },
+    "/v1/quality": {
+      "get": {
+        "operationId": "tasks_v1_quality_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Tasks"
+      }
+    },
+    "/v1/quality/imports": {
+      "post": {
+        "operationId": "quality_import_v1_quality_imports_post",
+        "requestBody": {
+          "content": {
+            "text/csv": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "maxLength": 5000000,
+                "minLength": 1,
+                "title": "Content",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Quality Import"
+      }
+    },
+    "/v1/quality/quarantine": {
+      "put": {
+        "operationId": "quarantine_v1_quality_quarantine_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Isolation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Quarantine"
+      }
+    },
+    "/v1/quality/tasks": {
+      "post": {
+        "operationId": "task_v1_quality_tasks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Task"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Task"
+      }
+    },
+    "/v1/quality/tasks/{identity}/verify": {
+      "post": {
+        "operationId": "verify_v1_quality_tasks__identity__verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identity",
+            "required": true,
+            "schema": {
+              "title": "Identity",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Verification"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Verify"
       }
     },
     "/v1/recommendations": {
@@ -1051,6 +1753,63 @@
         "summary": "Issue"
       }
     },
+    "/v1/staff/sessions": {
+      "post": {
+        "operationId": "staff_v1_staff_sessions_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-shop",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-store-key",
+            "required": true,
+            "schema": {
+              "title": "X-Store-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Staff"
+      }
+    },
     "/v1/stock/{sku}": {
       "get": {
         "operationId": "stock_v1_stock__sku__get",
@@ -1156,6 +1915,49 @@
           }
         },
         "summary": "Update"
+      }
+    },
+    "/v1/support/{decision_id}": {
+      "get": {
+        "operationId": "diagnostic_v1_support__decision_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decision_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9_.-]{1,80}$",
+              "title": "Decision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Diagnostic"
       }
     }
   }

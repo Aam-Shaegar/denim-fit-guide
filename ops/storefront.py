@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from fit.factory import config
+from fit.service.access import Access
 from fit.service.cases import ImportCatalog
 from fit.service.catalog import CatalogWorker
 from fit.service.ports import Actor
@@ -91,6 +92,12 @@ def app():
             "buyer", owner + "." + sign(owner), httponly=True, samesite="strict", max_age=86400
         )
         return response
+
+    @site.post("/lab/staff/{role}")
+    def local_role(role: str):
+        if role not in {"technologist", "admin", "support", "manager", "analyst"}:
+            raise HTTPException(404)
+        return Access(db.transaction, shops).issue(merchant, "lab_" + role, origin, role)
 
     @site.get("/lab/state")
     def state():

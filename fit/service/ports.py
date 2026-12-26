@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from fit.service.access import Sessions
+    from fit.service.people import OperationsRepository, ProfileRepository
 
 from fit.domain.fit import Compared, FitScore, Request, Variant
 
@@ -116,6 +117,8 @@ class Unit(Protocol):
     catalog: CatalogRepository
     decisions: DecisionStore
     stock: StockGateway
+    profiles: ProfileRepository
+    operations: OperationsRepository
     sessions: Sessions
     events: EventStore
 

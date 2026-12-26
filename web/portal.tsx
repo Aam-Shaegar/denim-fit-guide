@@ -1,0 +1,763 @@
+import { useState, useEffect, type FormEvent, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { ApiError, type DenimClient } from "./sdk.js";
+
+type Pair = {
+  id: string;
+  revision: number;
+  label: string;
+  waist_mm: number;
+  inseam_mm: number;
+  hip_mm: number | null;
+  cut: string;
+};
+type Profile = {
+  consent: { training: boolean; history: boolean } | null;
+  items: Pair[];
+};
+type Issue = {
+  id: number;
+  batch: string;
+  problem: string;
+  row_number: number | null;
+  resolved_at: string | null;
+  checked_version: string | null;
+};
+type Measure = {
+  version: string;
+  active: boolean;
+  blocked: string | null;
+  sku: string;
+  size: string;
+  batch: string;
+  zone: string;
+  mm: number;
+  tolerance: number;
+  method: string;
+  source: string;
+};
+type Quality = {
+  issues: Issue[];
+  measurements: Measure[];
+  jobs: { id: number; state: string; result: string | null }[];
+};
+type Settings = {
+  revision: number;
+  enabled: boolean;
+  integration_enabled: boolean;
+  retention_days: number;
+  domains: string[];
+  staff: { role: string; owner_id: string }[];
+  audit: {
+    occurred_at: string;
+    action: string;
+    operator: string;
+    target: string;
+  }[];
+};
+type Run = (operation: () => Promise<unknown>, note?: string) => Promise<void>;
+export type Panel = { client: DenimClient; run: Run };
+const labels: Record<string, string> = {
+  waist: "Пояс",
+  hip: "Бёдра",
+  inseam: "Шов",
+  rise: "Высота",
+  straight: "Прямой",
+  slim: "Узкий",
+  tapered: "Зауженный",
+  wide: "Широкий",
+  returns: "Проверить размерные возвраты",
+  measurements: "Перемерить образец",
+  missing: "Добавить замеры",
+  unit: "Проверить единицы",
+  columns: "Проверить поля",
+  invalid_value: "Неверное значение",
+  interval: "Проверить даты",
+  duplicate: "Дубликат",
+  technologist: "Технолог",
+  admin: "Администратор",
+  manager: "Категорийный менеджер",
+  analyst: "Аналитик",
+  support: "Поддержка",
+  pending: "В очереди",
+  running: "Проверяется",
+  done: "Завершено",
+  failed: "Ошибка",
+};
+function form(e: FormEvent<HTMLFormElement>) {
+  e.preventDefault();
+  return new FormData(e.currentTarget);
+}
+function errorText(error: unknown) {
+  const statuses: Record<number, string> = {
+    401: "Войдите снова.",
+    403: "Доступ закрыт. Проверьте согласие или роль.",
+    404: "Запись не найдена.",
+    409: "Данные изменились. Обновите страницу и повторите.",
+    422: "Проверьте заполнение полей.",
+    429: "Слишком много запросов. Повторите через минуту.",
+  };
+  return (
+    (error instanceof ApiError && statuses[error.status]) ||
+    "Сервис недоступен. Повторите запрос."
+  );
+}
+
+function Items({ client, run, data }: { data: Profile } & Panel) {
+  const [edit, setEdit] = useState<Pair>();
+  const [confirm, setConfirm] = useState(false);
+  const action = "/v1/profile";
+  function submit(e: FormEvent<HTMLFormElement>) {
+    const values = form(e);
+    const el = e.currentTarget;
+    const item = {
+      id: edit?.id,
+      revision: edit?.revision,
+      label: values.get("label"),
+      reference: {
+        waist_flat_cm: Number(values.get("waist")),
+        inseam_cm: Number(values.get("inseam")),
+        hip_flat_cm: values.get("hip") ? Number(values.get("hip")) : null,
+        cut: values.get("cut"),
+      },
+    };
+    void run(async () => {
+      await client.send(action + "/items", "PUT", item);
+      setEdit(undefined);
+      el.reset();
+    }, "Эталон сохранён.");
+  }
+  function consent(e: FormEvent<HTMLFormElement>) {
+    const values = form(e);
+    void run(
+      () =>
+        client.send(action + "/consent", "PUT", {
+          store: values.has("store"),
+          training: values.has("training"),
+          history: values.has("history"),
+        }),
+      "Согласие сохранено.",
+    );
+  }
+  return (
+    <>
+      <h1>Мои вещи</h1>
+      <p>
+        Сохранённые мерки появятся в списке эталонов при следующем подборе в
+        этом магазине.
+      </p>
+      <div className="columns">
+        <div>
+          <section>
+            <h2>Эталоны · {data.items.length}</h2>
+            {!data.items.length && (
+              <p>
+                Пока нет сохранённых джинсов. Для подбора на витрине профиль не
+                нужен.
+              </p>
+            )}
+            {data.items.map((pair) => (
+              <div key={pair.id} className="entry">
+                <div>
+                  <b>{pair.label}</b>
+                  <p>
+                    Пояс {pair.waist_mm / 10} см · шов {pair.inseam_mm / 10} см
+                  </p>
+                </div>
+                <button onClick={() => setEdit(pair)}>Исправить</button>
+              </div>
+            ))}
+          </section>
+          <section>
+            <h2>Мои разрешения</h2>
+            <form onSubmit={consent}>
+              <label>
+                <input
+                  type="checkbox"
+                  name="store"
+                  required
+                  defaultChecked={!!data.consent}
+                />
+                Сохранять мерки в профиле
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  name="history"
+                  defaultChecked={data.consent?.history}
+                />
+                Учитывать мою историю примерок
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  name="training"
+                  defaultChecked={data.consent?.training}
+                />
+                Разрешить обучение на признаках посадки
+              </label>
+              <button>Сохранить согласие</button>
+            </form>
+            {data.consent &&
+              (confirm ? (
+                <div className="entry">
+                  <p>Все эталоны и история будут удалены.</p>
+                  <button
+                    className="danger"
+                    onClick={() =>
+                      run(
+                        () => client.send(action, "DELETE"),
+                        "Профиль закрыт, очистка началась.",
+                      )
+                    }
+                  >
+                    Подтвердить удаление
+                  </button>
+                  <button onClick={() => setConfirm(false)}>Отмена</button>
+                </div>
+              ) : (
+                <button className="danger" onClick={() => setConfirm(true)}>
+                  Удалить профиль и историю
+                </button>
+              ))}
+          </section>
+        </div>
+        <section>
+          <h2>{edit ? "Исправить мерки" : "Добавить джинсы"}</h2>
+          {!data.consent && <p>Сначала разрешите хранение мерок.</p>}
+          <form key={edit?.id ?? "add"} onSubmit={submit}>
+            <fieldset disabled={!data.consent}>
+              <label>
+                Название
+                <input
+                  name="label"
+                  placeholder="Например, любимые прямые"
+                  maxLength={64}
+                  required
+                  defaultValue={edit?.label}
+                />
+              </label>
+              <label>
+                Крой
+                <select name="cut" defaultValue={edit?.cut}>
+                  {["straight", "wide", "slim", "tapered"].map((c) => (
+                    <option key={c} value={c}>
+                      {labels[c]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(["waist", "inseam", "hip"] as const).map((z) => (
+                <label key={z}>
+                  {labels[z]}, см {z === "hip" ? "(необязательно)" : ""}
+                  <input
+                    name={z}
+                    type="number"
+                    step=".1"
+                    min="0.1"
+                    max="200"
+                    required={z !== "hip"}
+                    defaultValue={
+                      edit?.[`${z}_mm`] ? Number(edit[`${z}_mm`]) / 10 : ""
+                    }
+                  />
+                </label>
+              ))}
+              <button className="solid">Сохранить эталон</button>
+              {edit && (
+                <button type="button" onClick={() => setEdit(undefined)}>
+                  Отмена
+                </button>
+              )}
+            </fieldset>
+          </form>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function QualityPanel({ client, run, data }: { data: Quality } & Panel) {
+  const [batch, setBatch] = useState("");
+  const batches = [...new Set(data.measurements.map((x) => x.batch))];
+  const scope = batch || batches[0];
+  const rows = data.measurements.filter((x) => x.batch === scope);
+  const current = rows.find((x) => x.active);
+  async function upload(e: FormEvent<HTMLFormElement>) {
+    const file = form(e).get("file") as File;
+    await run(async () => {
+      const r = await fetch(client.base + "/v1/quality/imports", {
+        method: "POST",
+        body: file,
+        headers: {
+          "Content-Type": "text/csv",
+          Authorization: "Bearer " + client.session.access_token,
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) throw new ApiError(r.status);
+    }, "Файл поставлен в очередь. Обновите данные после обработки.");
+  }
+  return (
+    <>
+      <h1>Контроль замеров</h1>
+      <p>Проверьте партию, сравните сетки и подтвердите повторный обмер.</p>
+      <div className="columns">
+        <section>
+          <h2>
+            Открытые задания ·{" "}
+            {data.issues.filter((i) => !i.resolved_at).length}
+          </h2>
+          {!data.issues.some((i) => !i.resolved_at) && (
+            <p>Сейчас нет открытых заданий.</p>
+          )}
+          {data.issues
+            .filter((i) => !i.resolved_at)
+            .map((i) => (
+              <article key={i.id}>
+                <b>
+                  № {i.id} · {i.batch || "Файл"}{" "}
+                  {i.row_number ? "· строка " + i.row_number : ""}
+                </b>
+                <p>{labels[i.problem] ?? i.problem}</p>
+                <button
+                  onClick={() => {
+                    if (window.confirm("Контрольный обмер выполнен?"))
+                      void run(
+                        () =>
+                          client.send(
+                            "/v1/quality/tasks/" + i.id + "/verify",
+                            "POST",
+                            { checked: true, version: current?.version },
+                          ),
+                        "Обмер подтверждён.",
+                      );
+                  }}
+                  disabled={!current || Boolean(i.batch && i.batch !== scope)}
+                >
+                  Подтвердить обмер
+                </button>
+              </article>
+            ))}
+          <details>
+            <summary>Журнал исправлений</summary>
+            {data.issues
+              .filter((i) => i.resolved_at)
+              .map((i) => (
+                <p key={i.id}>
+                  № {i.id} · {i.batch} · {i.checked_version} ·{" "}
+                  {new Date(i.resolved_at!).toLocaleString("ru-RU")}
+                </p>
+              ))}
+          </details>
+        </section>
+        <section>
+          <h2>Новая сетка</h2>
+          <form onSubmit={upload}>
+            <label>
+              Полный каталог CSV
+              <input type="file" accept=".csv,text/csv" name="file" required />
+            </label>
+            <button className="solid">Загрузить каталог</button>
+          </form>
+          {data.jobs.slice(0, 3).map((j) => (
+            <p key={j.id}>
+              Загрузка № {j.id} · {labels[j.state]} {j.result}
+            </p>
+          ))}
+        </section>
+      </div>
+      <section>
+        <h2>Карточка партии</h2>
+        <div className="entry">
+          <label>
+            Партия
+            <select
+              aria-label="Партия"
+              value={scope}
+              onChange={(e) => setBatch(e.target.value)}
+            >
+              {batches.map((b) => (
+                <option key={b}>{b}</option>
+              ))}
+            </select>
+          </label>
+          {current && (
+            <button
+              onClick={() =>
+                run(
+                  () =>
+                    client.send("/v1/quality/quarantine", "PUT", {
+                      batch: scope,
+                      active: !current.blocked,
+                    }),
+                  "Статус партии изменён.",
+                )
+              }
+            >
+              {current.blocked ? "Вернуть в подбор" : "Исключить из подбора"}
+            </button>
+          )}
+        </div>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                {[
+                  "Сетка",
+                  "Размер",
+                  "Зона",
+                  "Мерка, мм",
+                  "Допуск, мм",
+                  "Источник",
+                ].map((col) => (
+                  <th key={col}>{col}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.version + r.sku + r.zone}>
+                  <td>
+                    {r.version} {r.active ? "· действует" : ""}
+                  </td>
+                  <td>{r.size}</td>
+                  <td>{labels[r.zone]}</td>
+                  <td>{r.mm}</td>
+                  <td>±{r.tolerance}</td>
+                  <td>{r.source}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Administration({ client, run, data }: { data: Settings } & Panel) {
+  const save = (part: string, body: unknown) =>
+    run(
+      () => client.send("/v1/admin/" + part, "PUT", body),
+      "Настройки сохранены.",
+    );
+  return (
+    <>
+      <h1>Управление магазином</h1>
+      <p>Изменения вступают в силу после сохранения и попадают в журнал.</p>
+      <div className="columns">
+        <section>
+          <h2>Интеграция</h2>
+          <form
+            key={data.revision}
+            onSubmit={(e) => {
+              const values = form(e);
+              void save("settings", {
+                revision: data.revision,
+                enabled: values.has("enabled"),
+                integration_enabled: values.has("integration"),
+                retention_days: Number(values.get("days")),
+              });
+            }}
+          >
+            <label>
+              <input
+                type="checkbox"
+                name="enabled"
+                defaultChecked={data.enabled}
+              />
+              Показывать рекомендации
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                name="integration"
+                defaultChecked={data.integration_enabled}
+              />
+              Принимать данные от магазина
+            </label>
+            <label>
+              Срок хранения диагностики, дней
+              <input
+                type="number"
+                name="days"
+                required
+                min={1}
+                max={365}
+                defaultValue={data.retention_days}
+              />
+            </label>
+            <button className="solid">Сохранить настройки</button>
+          </form>
+          <h2>Витрины</h2>
+          {data.domains.map((d) => (
+            <div key={d} className="entry">
+              <span>{d}</span>
+              {d !== location.origin && (
+                <button
+                  onClick={() => save("domains", { origin: d, active: false })}
+                >
+                  Отключить
+                </button>
+              )}
+            </div>
+          ))}
+          <form
+            onSubmit={(e) => {
+              const v = form(e);
+              void save("domains", { origin: v.get("origin"), active: true });
+            }}
+          >
+            <label>
+              Новый домен
+              <input
+                type="url"
+                name="origin"
+                placeholder="https://shop.example"
+                required
+              />
+            </label>
+            <button>Добавить домен</button>
+          </form>
+        </section>
+        <section>
+          <h2>Доступ сотрудников</h2>
+          <p>
+            Перед первым входом зарегистрируйте второй фактор для кода
+            сотрудника.
+          </p>
+          {data.staff.map((s) => (
+            <div className="entry" key={s.owner_id}>
+              {s.owner_id} · {labels[s.role]}
+              <button
+                onClick={() => save("staff", { owner: s.owner_id, role: null })}
+              >
+                Отозвать
+              </button>
+            </div>
+          ))}
+          <form
+            onSubmit={(e) => {
+              const v = form(e);
+              void save("staff", {
+                owner: v.get("owner"),
+                role: v.get("role"),
+              });
+            }}
+          >
+            <label>
+              Код сотрудника
+              <input name="owner" required maxLength={80} />
+            </label>
+            <label>
+              Роль
+              <select name="role">
+                {["support", "technologist", "manager", "analyst", "admin"].map(
+                  (k) => (
+                    <option key={k} value={k}>
+                      {labels[k]}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
+            <button>Назначить роль</button>
+          </form>
+        </section>
+      </div>
+      <section>
+        <h2>Журнал изменений</h2>
+        {data.audit.length ? (
+          data.audit.map((a, i) => (
+            <p key={i}>
+              {new Date(a.occurred_at).toLocaleString("ru-RU")} · {a.operator} ·{" "}
+              {a.action} · {a.target}
+            </p>
+          ))
+        ) : (
+          <p>Записей пока нет.</p>
+        )}
+      </section>
+    </>
+  );
+}
+
+function Lookup({ client, run }: Panel) {
+  const [result, setResult] = useState<Record<string, string>>();
+  return (
+    <>
+      <h1>Диагностика</h1>
+      <p>Доступны версии и причина решения. Персональные мерки скрыты.</p>
+      <section>
+        <form
+          onSubmit={(e) => {
+            const values = form(e);
+            setResult(undefined);
+            void run(async () =>
+              setResult(
+                await client.send(
+                  "/v1/support/" + encodeURIComponent(String(values.get("id"))),
+                ),
+              ),
+            );
+          }}
+        >
+          <label>
+            Номер рекомендации
+            <input name="id" placeholder="d_…" required />
+          </label>
+          <button className="solid">Найти решение</button>
+        </form>
+        {result && (
+          <dl>
+            {Object.entries({
+              decision_id: "Решение",
+              catalog_version: "Сетка",
+              policy_version: "Правило",
+              model_version: "Модель",
+              method: "Метод",
+              status: "Результат",
+              reason: "Причина",
+              fallback: "Резервный режим",
+            }).map(([field, title]) => (
+              <div className="entry" key={field}>
+                <dt>{title}</dt>
+                <dd>{result[field] || "—"}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
+    </>
+  );
+}
+
+function Manager({ client, run }: Panel) {
+  const [task, setTask] = useState(0);
+  return (
+    <>
+      <h1>Размерные возвраты</h1>
+      <section>
+        <h2>Задание технологу</h2>
+        <form
+          onSubmit={(e) => {
+            const values = form(e);
+            void run(async () =>
+              setTask(
+                (
+                  await client.send<{ id: number }>(
+                    "/v1/quality/tasks",
+                    "POST",
+                    {
+                      batch: values.get("batch"),
+                      problem: values.get("problem"),
+                    },
+                  )
+                ).id,
+              ),
+            );
+          }}
+        >
+          <label>
+            Партия
+            <input name="batch" placeholder="B04" required />
+          </label>
+          <label>
+            Основание
+            <select name="problem">
+              {["returns", "measurements", "missing"].map((x) => (
+                <option value={x} key={x}>
+                  {labels[x]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="solid">Создать задание</button>
+        </form>
+        {task > 0 && <p>Задание № {task} в очереди технолога.</p>}
+      </section>
+    </>
+  );
+}
+
+function Workspace({ client }: { client: DenimClient }) {
+  const role = client.session.role;
+  const source: Record<string, string> = {
+    shopper: "profile",
+    technologist: "quality",
+    admin: "admin",
+  };
+  const [data, setData] = useState<unknown>();
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [closed, setClosed] = useState(false);
+  async function reload() {
+    if (source[role]) setData(await client.send("/v1/" + source[role]));
+  }
+  const run: Run = async (fn, msg) => {
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const res = (await fn()) as { accepted?: boolean } | undefined;
+      if (res?.accepted) {
+        setData(undefined);
+        setClosed(true);
+      } else if (msg) await reload();
+      setNote(msg ?? "");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    void run(reload);
+  }, []);
+  if (closed)
+    return (
+      <section>
+        <h2>{note}</h2>
+        <a href="/">Вернуться в магазин</a>
+      </section>
+    );
+  const panel = { run, client };
+  let content: ReactNode;
+  if (source[role] && !data)
+    content = <p>{busy ? "Загрузка…" : "Нет данных для показа."}</p>;
+  else if (role === "shopper")
+    content = <Items {...panel} data={data as Profile} />;
+  else if (role === "technologist")
+    content = <QualityPanel {...panel} data={data as Quality} />;
+  else if (role === "admin")
+    content = <Administration {...panel} data={data as Settings} />;
+  else if (role === "support") content = <Lookup {...panel} />;
+  else if (role === "manager") content = <Manager {...panel} />;
+  else content = <p>Раздел недоступен для этой роли.</p>;
+  return (
+    <>
+      <div className="toolbar">
+        <button onClick={() => run(reload)} disabled={busy}>
+          Обновить
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {note && (
+        <p className="note" role="status">
+          {note}
+        </p>
+      )}
+      <fieldset disabled={busy} aria-busy={busy}>
+        {content}
+      </fieldset>
+    </>
+  );
+}
+
+export function renderPortal(target: HTMLElement, client: DenimClient) {
+  const root = createRoot(target);
+  root.render(<Workspace client={client} />);
+  return () => root.unmount();
+}

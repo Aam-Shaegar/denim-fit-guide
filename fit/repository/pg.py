@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from fit.domain.fit import Garment, Measurement, Method, Variant, VariantKey, Zone
+from fit.repository.people import PgOperations, PgProfiles
 from fit.repository.sessions import PgSessions
 from fit.service.ports import Actor, Conflict, Job, Missing, Problem, Snapshot
 
@@ -33,6 +34,7 @@ class PgCatalogRepository(Scoped):
             """SELECT v.*, m.zone,m.mm,m.tolerance,m.method,m.source
             FROM variant v JOIN measurement m USING(shop,version,sku)
             WHERE v.shop=%s AND v.version=%s AND v.style_id=%s
+            AND NOT EXISTS (SELECT 1 FROM quarantine q WHERE q.shop=v.shop AND q.batch=v.batch)
             AND v.valid_from<=CURRENT_DATE AND CURRENT_DATE<v.valid_until ORDER BY v.sku""",
             (self.shop, version, style),
         ).fetchall()
@@ -235,6 +237,8 @@ class PgUnit:
         self.decisions = PgDecisionStore(db, actor)
         self.stock = PgStock(db, actor)
         self.sessions = PgSessions(db, actor)
+        self.operations = PgOperations(db, actor)
+        self.profiles = PgProfiles(db, actor)
 
 
 class Database:

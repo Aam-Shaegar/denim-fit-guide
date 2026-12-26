@@ -11,6 +11,7 @@ from fit.domain.fit import SizeError
 from fit.service.access import Access, RateLimit
 from fit.service.cases import ImportCatalog, Recommend, grid_info, select, stock_update
 from fit.service.ports import Actor, Conflict, Forbidden, Missing, Unavailable
+from fit.transport.people import register_people
 from fit.transport.schema import Identifier, Recommendation, Result, Session, SessionRequest, Stock
 
 
@@ -106,6 +107,7 @@ def create_app(
 
     @app.put("/v1/stock/{sku}", status_code=204)
     def update(sku: Identifier, payload: Stock, actor: Annotated[Actor, Depends(merchant)]):
+        access.integration(actor)
         stock_update(access.transactions, actor, sku, payload.quantity, payload.observed_at)
         return Response(status_code=204)
 
@@ -114,10 +116,12 @@ def create_app(
         content: Annotated[bytes, Body(media_type="text/csv", min_length=1, max_length=5_000_000)],
         actor: Annotated[Actor, Depends(merchant)],
     ):
+        access.integration(actor)
         return {"job_id": imports.execute(actor, content)}
 
     @app.get("/v1/grid/{style}")
     def grid(style: Identifier, actor: Annotated[Actor, Depends(visitor)]):
         return grid_info(access.transactions, actor, style)
 
+    register_people(app, access, visitor, merchant, imports)
     return app

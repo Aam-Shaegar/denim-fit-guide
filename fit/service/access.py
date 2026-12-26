@@ -3,8 +3,11 @@ import hmac
 import re
 import secrets
 from dataclasses import dataclass
+from time import time
 from typing import Protocol
 from uuid import uuid4
+
+import pyotp
 
 from fit.service.ports import Actor, Forbidden, Transactions
 
@@ -17,6 +20,7 @@ class RateLimit(Exception):
 class Credentials:
     integration_key: str
     event_key: str
+    factors: dict[str, str] | None = None
 
     def __post_init__(self):
         if (
@@ -32,6 +36,8 @@ class Sessions(Protocol):
     def find(self, digest: str, origin: str | None, limit: int) -> Actor: ...
     def revoke(self, session: str) -> None: ...
     def sweep(self) -> None: ...
+    def staff(self, owner: str, step: int) -> str: ...
+    def integration(self) -> bool: ...
 
 
 def hash_token(token: str) -> str:
@@ -50,12 +56,31 @@ class Access:
             raise Forbidden("merchant")
         return Actor(shop, "server", "merchant", "integration")
 
+    def staff(self, merchant: Actor, owner: str, origin: str, code: str) -> dict:
+        merchant.allow("integration")
+        secret = (self.shops[merchant.shop].factors or {}).get(owner)
+        now = int(time())
+        if not secret or not pyotp.TOTP(secret).verify(code, for_time=now):
+            raise Forbidden("second_factor")
+        with self.transactions(merchant) as tx:
+            role = tx.sessions.staff(owner, now // 30)
+            return self.create(tx.sessions, merchant, owner, origin, role)
+
+    def integration(self, actor: Actor):
+        actor.allow("integration")
+        with self.transactions(actor) as tx:
+            if not tx.sessions.integration():
+                raise Forbidden("integration_disabled")
+
     def issue(self, merchant: Actor, owner: str, origin: str, role: str = "shopper") -> dict:
         merchant.allow("integration")
+        with self.transactions(merchant) as tx:
+            return self.create(tx.sessions, merchant, owner, origin, role)
+
+    def create(self, sessions: Sessions, merchant: Actor, owner: str, origin: str, role: str):
         session = Actor(merchant.shop, "s_" + uuid4().hex, owner, role)
         token = merchant.shop + "." + secrets.token_urlsafe(32)
-        with self.transactions(merchant) as tx:
-            tx.sessions.create(session, origin, hash_token(token))
+        sessions.create(session, origin, hash_token(token))
         return {
             "session_id": session.session,
             "access_token": token,

@@ -19,9 +19,17 @@ await Promise.all([
   }),
   build({
     ...options,
-    external: ["./widget.js", "./sdk.js"],
-    entryPoints: ["web/shop.ts", "web/sdk.ts", "web/shop.css"],
+    external: ["./portal.js", "./widget.js", "./sdk.js"],
+    entryPoints: [
+      "web/portal.tsx",
+      "web/lab.tsx",
+      "web/portal.css",
+      "web/shop.ts",
+      "web/sdk.ts",
+      "web/shop.css",
+    ],
   }),
+  copyFile("web/portal.html", "dist/portal.html"),
   copyFile("web/index.html", "dist/index.html"),
   copyFile("web/denim.svg", "dist/denim.svg"),
 ]);

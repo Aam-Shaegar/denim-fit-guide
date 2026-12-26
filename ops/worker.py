@@ -17,6 +17,7 @@ def run():
                 try:
                     with db.transaction(actor) as tx:
                         tx.sessions.sweep()
+                        busy = bool(tx.profiles.purge()) or busy
                     busy = worker.run(actor) or busy
                 except Exception as exc:
                     logging.error("worker %s %s", shop, type(exc).__name__)

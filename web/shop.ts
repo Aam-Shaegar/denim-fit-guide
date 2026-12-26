@@ -147,6 +147,29 @@ async function start() {
   } catch {
     lab.textContent = "Справочник недоступен. Введите мерки вручную.";
   }
+  try {
+    const profile = await client.send<{
+      items: {
+        label: string;
+        id: string;
+        waist_mm: number;
+        inseam_mm: number;
+        hip_mm: number | null;
+        cut: "straight";
+      }[];
+    }>("/v1/profile");
+    for (const pair of profile.items)
+      refs.push({
+        id: pair.id,
+        label: pair.label,
+        waist: pair.waist_mm / 10,
+        inseam: pair.inseam_mm / 10,
+        hip: pair.hip_mm ? pair.hip_mm / 10 : undefined,
+        cut: pair.cut,
+      });
+  } catch {
+    lab.textContent = "Эталоны профиля недоступны. Подбор по меркам работает.";
+  }
   destroy?.();
   destroy = mount(host, {
     style: "B-410-blue",

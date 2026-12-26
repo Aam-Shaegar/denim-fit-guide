@@ -1,57 +1,6 @@
-from contextlib import nullcontext
-from secrets import token_hex
-from types import SimpleNamespace
-from unittest.mock import patch
-
-import pytest
-from fastapi.testclient import TestClient
-
-from fit.service.access import Access, Credentials
-from fit.service.cases import ImportCatalog, Recommend
 from fit.service.catalog import CatalogWorker
-from fit.transport.http import create_app
 from ops.example import sample
-from tests.conftest import WORKER
-
-ORIGIN = "https://shop.example"
-PATH = "/v1/recommendations"
-RAW = {
-    "session_id": "s_205",
-    "style_id": "B-410-blue",
-    "reference": {"waist_flat_cm": 39, "inseam_cm": 81},
-    "preference": "same",
-}
-
-
-@pytest.fixture
-def api(grid, files):
-    key = token_hex(32)
-    access = Access(
-        grid.transaction,
-        {
-            "sample": Credentials(key, token_hex(32)),
-            "alt": Credentials(token_hex(32), token_hex(32)),
-        },
-    )
-    with grid.pool.connection() as conn:
-        conn.execute("INSERT INTO storefront VALUES ('sample',%s),('alt',%s)", (ORIGIN, ORIGIN))
-    rec = Recommend(grid.transaction)
-    app = create_app(
-        access, rec, ImportCatalog(grid.transaction, files), nullcontext, grid.pool.check
-    )
-    with TestClient(app) as c:
-        merchant = {"X-Shop": "sample", "X-Store-Key": key}
-        with patch("fit.service.access.uuid4", return_value=SimpleNamespace(hex="205")):
-            res = c.post("/v1/sessions", json={"owner": "v1", "origin": ORIGIN}, headers=merchant)
-        assert res.status_code == 200, res.status_code
-        headers = {
-            "Authorization": "Bearer " + res.json()["access_token"],
-            "Idempotency-Key": "K7",
-            "Origin": ORIGIN,
-        }
-        yield SimpleNamespace(
-            client=c, headers=headers, merchant=merchant, access=access, rec=rec, db=grid, app=app
-        )
+from tests.conftest import PATH, RAW, WORKER
 
 
 def test_tf01_tf03(api):

@@ -45,3 +45,18 @@ class PgSessions:
             (SELECT 1 FROM access_session s WHERE s.shop=r.shop AND s.session_id=r.session_id))""",
             (self.shop,),
         )
+
+    def staff(self, owner: str, step: int) -> str:
+        row = self.db.execute(
+            """UPDATE staff SET last_step=%s WHERE shop=%s AND owner_id=%s AND last_step<%s
+            RETURNING role""",
+            (step, self.shop, owner, step),
+        ).fetchone()
+        if not row:
+            raise Forbidden("staff")
+        return row["role"]
+
+    def integration(self) -> bool:
+        return self.db.execute(
+            "SELECT integration_enabled FROM shop WHERE shop=%s", (self.shop,)
+        ).fetchone()["integration_enabled"]

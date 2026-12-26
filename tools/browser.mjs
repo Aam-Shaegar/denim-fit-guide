@@ -128,6 +128,66 @@ try {
   await page.getByRole("button", { name: /Корзина 1/ }).click();
   assert.match(await page.locator("#items").innerText(), /W29\/L32/);
   console.log("TF-05 native basket without SDK or fit API");
+  await page.unrouteAll();
+  await page.setViewportSize({ width: 1280, height: 910 });
+  await page.goto(origin + "/portal.html?view=profile");
+  await page.getByLabel("Сохранять мерки в профиле").check();
+  await page.getByLabel("Разрешить обучение", { exact: false }).check();
+  await button("Сохранить согласие").click();
+  await page.getByLabel("Название").fill("Джинсы А");
+  await page.getByLabel("Пояс, см", { exact: true }).fill("39");
+  await page.getByLabel("Шов, см", { exact: true }).fill("81");
+  await button("Сохранить эталон").click();
+  await text("Джинсы А").waitFor();
+  await button("Исправить").click();
+  await page.getByLabel("Название").fill("Избранные");
+  await button("Сохранить эталон").click();
+  await text("Избранные").waitFor();
+  await shot("profile");
+  await accessibility();
+  await page.goto(origin);
+  await page.getByLabel("Эталон").selectOption({ label: "Избранные" });
+  assert.equal(await page.getByLabel("Пояс, сантиметры").inputValue(), "39");
+  await button("Сравнить размеры").click();
+  const decision = (await page.locator(".details").innerText()).match(
+    /d_[a-f0-9]+/,
+  )[0];
+  await page.goto(origin + "/portal.html");
+  const switchRole = async (role) =>
+    page.getByLabel("Роль на локальном стенде").selectOption(role);
+  await text("Контроль замеров").waitFor();
+  await shot("quality");
+  await accessibility();
+  await switchRole("support");
+  await page.getByLabel("Номер рекомендации").fill(decision);
+  await button("Найти решение").click();
+  await text("measurements").first().waitFor();
+  assert.doesNotMatch(
+    await page.locator("dl").innerText(),
+    /39 см|waist|inseam|delta/,
+  );
+  await switchRole("manager");
+  await page.getByLabel("Партия", { exact: true }).fill("B04");
+  await button("Создать задание").click();
+  await page.getByText(/Задание №/).waitFor();
+  await switchRole("technologist");
+  await page.getByLabel("Партия", { exact: true }).selectOption("B04");
+  page.once("dialog", (d) => d.accept());
+  await button("Подтвердить обмер").first().click();
+  await text("Обмер подтверждён.").waitFor();
+  await switchRole("admin");
+  await text("Управление магазином").waitFor();
+  await page.getByLabel("Срок хранения", { exact: false }).fill("30");
+  await button("Сохранить настройки").click();
+  await text("Настройки сохранены.").waitFor();
+  await shot("admin");
+  await page.goto(origin + "/portal.html?view=profile");
+  await button("Удалить профиль и историю").click();
+  await button("Подтвердить удаление").click();
+  await text("Профиль закрыт, очистка началась.").waitFor();
+  console.log(
+    "TF-07 owner add/edit/reuse/delete, support projection, manager task, technologist, admin",
+  );
   assert.deepEqual(faults, []);
   await reset();
 } finally {
