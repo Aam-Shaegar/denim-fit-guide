@@ -53,6 +53,7 @@ form.onsubmit = async (e) => {
 };
 let cart: Line[] = JSON.parse(localStorage.getItem("denim-cart") ?? "[]");
 let selected: Line | undefined;
+let visit: string | undefined;
 const status = byId("selection");
 const lab = byId("lab-status");
 function announce(text: string) {
@@ -105,7 +106,7 @@ function save() {
 }
 function choose(sku: string, decision?: string) {
   if (!Object.hasOwn(names, sku)) throw new Error("sku");
-  selected = { sku, decision };
+  selected = { sku, decision, visit };
   for (const btn of sizes)
     btn.setAttribute("aria-pressed", String(btn.dataset.sku === sku));
   announce("Выбран " + names[sku] + ".");
@@ -155,7 +156,7 @@ byId("add").onclick = async () => {
       announce(names[item.sku] + " закончился. Выберите другой размер.");
       return;
     }
-    cart.push(item);
+    cart.push({ ...item, visit: item.visit ?? visit });
     save();
     announce(names[item.sku] + " в корзине.");
   } catch {
@@ -176,12 +177,47 @@ async function start() {
     lab.textContent = "Подбор отключён. Размеры и корзина работают отдельно.";
     return;
   }
-  const [{ DenimClient }, { mount }, session] = await Promise.all([
+  const session = await merchant<Session>("session", "POST");
+  window.addEventListener(
+    "pagehide",
+    (e) => {
+      if (!e.persisted)
+        void fetch("/v1/session", {
+          method: "DELETE",
+          keepalive: true,
+          headers: { Authorization: "Bearer " + session.access_token },
+        }).catch(() => undefined);
+    },
+    { once: true },
+  );
+  const assignment = await fetch("/v1/visits", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + session.access_token },
+    signal: AbortSignal.timeout(3500),
+  });
+  if (!assignment.ok) throw new Error("assignment");
+  const choice: { enabled: boolean; visit_id: string | null } =
+    await assignment.json();
+  visit = choice.visit_id ?? undefined;
+  if (!choice.enabled) {
+    host.hidden = true;
+    return;
+  }
+  const [{ DenimClient }, { mount }] = await Promise.all([
     import("./sdk.js"),
     import("./widget.js"),
-    merchant<Session>("session", "POST"),
   ]);
   const client = new DenimClient(session);
+  if (visit)
+    host.addEventListener(
+      "focusin",
+      () => {
+        void client.send("/v1/visits/open", "POST").catch(() => {
+          lab.textContent = "Не удалось записать открытие. Подбор доступен.";
+        });
+      },
+      { once: true },
+    );
   type Grid = {
     items: {
       sku: string;
@@ -244,18 +280,6 @@ async function start() {
     onMeasure: highlight,
     onSubscribe: async (sku) => localStorage.setItem("denim-watch", sku),
   });
-  window.addEventListener(
-    "pagehide",
-    (e) => {
-      if (!e.persisted)
-        void fetch("/v1/session", {
-          method: "DELETE",
-          keepalive: true,
-          headers: { Authorization: "Bearer " + session.access_token },
-        }).catch(() => undefined);
-    },
-    { once: true },
-  );
 }
 for (const action of ["empty", "tie", "reset"]) {
   byId(action).onclick = async () => {

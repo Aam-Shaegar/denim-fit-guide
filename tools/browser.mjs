@@ -178,7 +178,27 @@ try {
     await page.locator("dl").innerText(),
     /39 см|waist|inseam|delta/,
   );
+  await switchRole("analyst");
+  await text("Маржа на посетителя").waitFor();
+  await text("120 ₽").waitFor();
+  await text("100 ₽").waitFor();
+  await text("+20 ₽").waitFor();
+  assert.match(
+    await page.locator(".workspace table").innerText(),
+    /Открытия\s+40\s+0/,
+  );
+  await shot("experiment");
+  await accessibility();
+  const file = page.waitForEvent("download");
+  await button("Скачать агрегаты CSV").click();
+  assert.equal((await file).suggestedFilename(), "experiment.csv");
+  console.log(
+    "TF-09 100+100 visitors, 40 opens, 120 vs 100 RUB, difference 20, CSV",
+  );
   await switchRole("manager");
+  await text("10 / 80").first().waitFor();
+  await accessibility();
+  await shot("returns");
   await page.getByLabel("Партия", { exact: true }).fill("B04");
   await button("Создать задание").click();
   await page.getByText(/Задание №/).waitFor();

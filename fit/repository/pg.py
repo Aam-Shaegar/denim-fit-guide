@@ -10,6 +10,7 @@ from psycopg_pool import ConnectionPool
 
 from fit.domain.features import Features
 from fit.domain.fit import Garment, Measurement, Method, Variant, VariantKey, Zone
+from fit.repository.analytics import PgAnalysis
 from fit.repository.orders import PgEvents
 from fit.repository.people import PgOperations, PgProfiles
 from fit.repository.sessions import PgSessions
@@ -78,6 +79,10 @@ class PgCatalogRepository(Scoped):
         return str(row["id"])
 
     def lease(self) -> Job | None:
+        if self.db.execute(
+            "SELECT 1 FROM experiment WHERE shop=%s AND state='running'", (self.shop,)
+        ).fetchone():
+            return None
         row = self.db.execute(
             """UPDATE job SET state='running',attempts=attempts+1,ready_at=now()+interval '2 minutes'
             WHERE shop=%s AND id=(SELECT id FROM job WHERE shop=%s AND kind='import'
@@ -300,6 +305,7 @@ class PgUnit:
         self.stock = PgStock(db, actor)
         self.sessions = PgSessions(db, actor)
         self.events = PgEvents(db, actor)
+        self.analysis = PgAnalysis(db, actor)
         self.operations = PgOperations(db, actor)
         self.profiles = PgProfiles(db, actor)
 

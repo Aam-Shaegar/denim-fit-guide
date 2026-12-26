@@ -9,6 +9,7 @@ from fit.domain.outcomes import OrderEvent
 
 if TYPE_CHECKING:
     from fit.service.access import Sessions
+    from fit.service.analytics import AnalysisRepository
     from fit.service.people import OperationsRepository, ProfileRepository
     from fit.service.rollout import Release, Trial
 
@@ -116,6 +117,7 @@ class Unit(Protocol):
     stock: StockGateway
     profiles: ProfileRepository
     operations: OperationsRepository
+    analysis: AnalysisRepository
     sessions: Sessions
     events: EventStore
 

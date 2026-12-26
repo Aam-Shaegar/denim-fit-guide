@@ -34,6 +34,14 @@ class PgEvents:
             ).fetchone()
         ):
             raise Missing("decision")
+        if (
+            event.visit_id
+            and not self.db.execute(
+                "SELECT 1 FROM assignment WHERE shop=%s AND visit_id=%s",
+                (self.shop, event.visit_id),
+            ).fetchone()
+        ):
+            raise Missing("assignment")
         if event.exchange_parent_id:
             line = self.db.execute(
                 """WITH RECURSIVE parents AS (
@@ -56,8 +64,8 @@ class PgEvents:
         ):
             raise Missing("corrected_event")
         linked = self.db.execute(
-            """INSERT INTO order_line(shop,line_id,sku,decision_id,exchange_parent_id,visit_id)
-         VALUES(%s,%s,%s,%s,%s,%s) ON CONFLICT(shop,line_id) DO UPDATE SET
+            """INSERT INTO order_line(shop,line_id,sku,decision_id,exchange_parent_id,visit_id,catalog_version)
+         SELECT %s,%s,%s,%s,%s,%s,active_version FROM shop WHERE shop=%s ON CONFLICT(shop,line_id) DO UPDATE SET
          decision_id=coalesce(order_line.decision_id,excluded.decision_id),
          exchange_parent_id=coalesce(order_line.exchange_parent_id,excluded.exchange_parent_id),
          visit_id=coalesce(order_line.visit_id,excluded.visit_id)
@@ -65,7 +73,14 @@ class PgEvents:
          (order_line.decision_id IS NULL OR excluded.decision_id IS NULL OR order_line.decision_id=excluded.decision_id) AND
          (order_line.exchange_parent_id IS NULL OR excluded.exchange_parent_id IS NULL OR order_line.exchange_parent_id=excluded.exchange_parent_id) AND
          (order_line.visit_id IS NULL OR excluded.visit_id IS NULL OR order_line.visit_id=excluded.visit_id)""",
-            (*args, event.sku, event.decision_id, event.exchange_parent_id, event.visit_id),
+            (
+                *args,
+                event.sku,
+                event.decision_id,
+                event.exchange_parent_id,
+                event.visit_id,
+                self.shop,
+            ),
         )
         if not linked.rowcount:
             raise Conflict("line_changed")

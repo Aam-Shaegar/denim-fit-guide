@@ -17,6 +17,7 @@ from fit.service.catalog import CatalogWorker
 from fit.service.ports import Actor
 from ops.example import sample
 from ops.migrate import migrate
+from ops.pilot import prepare
 
 
 def setup(state: Path, origin: str):
@@ -62,6 +63,8 @@ def setup(state: Path, origin: str):
             CatalogWorker(database.transaction, files).run(
                 Actor("sample", "worker", "jobs", "worker")
             )
+
+        prepare(database)
 
 
 def executable(name):
@@ -119,7 +122,7 @@ def launch():
                     "-l",
                     str(state / "pg.log"),
                     "-o",
-                    f"-h '' -k {sockets} -c unix_socket_permissions=0700",
+                    f"-h '' -p 5432 -k {sockets} -c unix_socket_permissions=0700",
                     "start",
                 ],
                 check=True,

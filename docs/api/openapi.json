@@ -113,6 +113,170 @@
         "title": "Abstain",
         "type": "object"
       },
+      "Arm": {
+        "properties": {
+          "conversion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion"
+          },
+          "converted": {
+            "title": "Converted",
+            "type": "integer"
+          },
+          "delivered": {
+            "title": "Delivered",
+            "type": "integer"
+          },
+          "margin": {
+            "title": "Margin",
+            "type": "number"
+          },
+          "multiple": {
+            "title": "Multiple",
+            "type": "integer"
+          },
+          "opened": {
+            "title": "Opened",
+            "type": "integer"
+          },
+          "profit_per_visitor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Per Visitor"
+          },
+          "size_ci": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Size Ci",
+            "type": "array"
+          },
+          "size_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Rate"
+          },
+          "unknown_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unknown Rate"
+          },
+          "visitors": {
+            "title": "Visitors",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "visitors",
+          "opened",
+          "converted",
+          "conversion",
+          "margin",
+          "profit_per_visitor",
+          "size_rate",
+          "size_ci",
+          "delivered",
+          "unknown_rate",
+          "multiple"
+        ],
+        "title": "Arm",
+        "type": "object"
+      },
+      "Batch": {
+        "properties": {
+          "alert": {
+            "title": "Alert",
+            "type": "boolean"
+          },
+          "batch": {
+            "title": "Batch",
+            "type": "string"
+          },
+          "brand": {
+            "title": "Brand",
+            "type": "string"
+          },
+          "ci": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Ci",
+            "type": "array"
+          },
+          "delivered": {
+            "title": "Delivered",
+            "type": "integer"
+          },
+          "rate": {
+            "title": "Rate",
+            "type": "number"
+          },
+          "size_returns": {
+            "title": "Size Returns",
+            "type": "integer"
+          },
+          "style": {
+            "title": "Style",
+            "type": "string"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "brand",
+          "style",
+          "batch",
+          "delivered",
+          "size_returns",
+          "rate",
+          "ci",
+          "unknown",
+          "alert"
+        ],
+        "title": "Batch",
+        "type": "object"
+      },
       "Candidate": {
         "properties": {
           "batch": {
@@ -356,6 +520,30 @@
         "title": "Domain",
         "type": "object"
       },
+      "Economics": {
+        "properties": {
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Experiment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "current",
+          "experiment"
+        ],
+        "title": "Economics",
+        "type": "object"
+      },
       "Event": {
         "additionalProperties": false,
         "properties": {
@@ -524,6 +712,109 @@
         "title": "Event",
         "type": "object"
       },
+      "Experiment": {
+        "properties": {
+          "arms": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Arm"
+            },
+            "title": "Arms",
+            "type": "object"
+          },
+          "ci": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "eligible_for_review": {
+            "title": "Eligible For Review",
+            "type": "boolean"
+          },
+          "gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gain"
+          },
+          "holds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Holds",
+            "type": "array"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "plan": {
+            "title": "Plan",
+            "type": "integer"
+          },
+          "preliminary": {
+            "title": "Preliminary",
+            "type": "boolean"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "versions": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Versions",
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "state",
+          "arms",
+          "gain",
+          "ci",
+          "plan",
+          "pending",
+          "preliminary",
+          "holds",
+          "eligible_for_review",
+          "versions"
+        ],
+        "title": "Experiment",
+        "type": "object"
+      },
       "Grant": {
         "additionalProperties": false,
         "properties": {
@@ -636,6 +927,27 @@
         "maximum": 200.0,
         "type": "number"
       },
+      "MapReport": {
+        "properties": {
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/Batch"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "current",
+          "batches"
+        ],
+        "title": "MapReport",
+        "type": "object"
+      },
       "NeedInput": {
         "properties": {
           "candidates": {
@@ -746,6 +1058,47 @@
           "status"
         ],
         "title": "NeedInput",
+        "type": "object"
+      },
+      "Plan": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "conversion_guard": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Conversion Guard",
+            "type": "number"
+          },
+          "cost_kopecks": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Cost Kopecks",
+            "type": "integer"
+          },
+          "minimum_effect": {
+            "maximum": 1000000.0,
+            "minimum": 0.01,
+            "title": "Minimum Effect",
+            "type": "number"
+          },
+          "sd": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000000000.0,
+            "title": "Sd",
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "sd",
+          "minimum_effect",
+          "conversion_guard",
+          "cost_kopecks"
+        ],
+        "title": "Plan",
         "type": "object"
       },
       "RecommendResult": {
@@ -1089,6 +1442,24 @@
         "title": "StaffLogin",
         "type": "object"
       },
+      "Started": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "required_per_arm": {
+            "title": "Required Per Arm",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code",
+          "required_per_arm"
+        ],
+        "title": "Started",
+        "type": "object"
+      },
       "Stock": {
         "additionalProperties": false,
         "properties": {
@@ -1193,6 +1564,31 @@
           "checked"
         ],
         "title": "Verification",
+        "type": "object"
+      },
+      "Visit": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "visit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visit Id"
+          }
+        },
+        "required": [
+          "enabled",
+          "visit_id"
+        ],
+        "title": "Visit",
         "type": "object"
       }
     },
@@ -1369,6 +1765,56 @@
         "summary": "Grant"
       }
     },
+    "/v1/analytics": {
+      "get": {
+        "operationId": "summary_v1_analytics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Economics"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MapReport"
+                    }
+                  ],
+                  "title": "Response Summary V1 Analytics Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Summary"
+      }
+    },
+    "/v1/analytics.csv": {
+      "get": {
+        "operationId": "download_v1_analytics_csv_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {}
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Download"
+      }
+    },
     "/v1/events": {
       "post": {
         "operationId": "record_v1_events_post",
@@ -1431,6 +1877,87 @@
           }
         },
         "summary": "Record"
+      }
+    },
+    "/v1/experiments": {
+      "post": {
+        "operationId": "begin_v1_experiments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Plan"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Begin"
+      }
+    },
+    "/v1/experiments/{code}/stop": {
+      "post": {
+        "operationId": "finish_v1_experiments__code__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9_.-]{1,80}$",
+              "title": "Code",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Finish"
       }
     },
     "/v1/grid/{style}": {
@@ -2272,6 +2799,45 @@
           }
         ],
         "summary": "Diagnostic"
+      }
+    },
+    "/v1/visits": {
+      "post": {
+        "operationId": "visit_v1_visits_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Visit"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Visit"
+      }
+    },
+    "/v1/visits/open": {
+      "post": {
+        "operationId": "opened_v1_visits_open_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Opened"
       }
     }
   }

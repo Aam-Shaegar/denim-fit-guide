@@ -2,6 +2,14 @@ import { useState, useEffect, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, type DenimClient } from "./sdk.js";
 
+import {
+  Comparison,
+  Returns,
+  Pilot,
+  type Economics,
+  type MapReport,
+} from "./analytics";
+
 type Pair = {
   id: string;
   revision: number;
@@ -42,6 +50,7 @@ type Quality = {
   jobs: { id: number; state: string; result: string | null }[];
 };
 type Settings = {
+  economics: Economics;
   revision: number;
   enabled: boolean;
   integration_enabled: boolean;
@@ -566,6 +575,7 @@ function Administration({ client, run, data }: { data: Settings } & Panel) {
           </form>
         </section>
       </div>
+      <Pilot client={client} run={run} data={data.economics} />
       <section>
         <h2>Журнал изменений</h2>
         {data.audit.length ? (
@@ -633,29 +643,35 @@ function Lookup({ client, run }: Panel) {
   );
 }
 
-function Manager({ client, run }: Panel) {
+function Manager({ client, run, data }: Panel & { data: MapReport }) {
   const [task, setTask] = useState(0);
+  const create = (batch: string, problem = "returns") =>
+    run(async () => {
+      setTask(0);
+      const result = await client.send<{ id: number }>(
+        "/v1/quality/tasks",
+        "POST",
+        { batch, problem },
+      );
+      setTask(result.id);
+    });
   return (
     <>
       <h1>Размерные возвраты</h1>
+      {task > 0 && (
+        <p className="note" role="status">
+          Задание № {task} в очереди технолога.
+        </p>
+      )}
+      <Returns data={data} create={create} />
       <section>
         <h2>Задание технологу</h2>
         <form
           onSubmit={(e) => {
             const values = form(e);
-            void run(async () =>
-              setTask(
-                (
-                  await client.send<{ id: number }>(
-                    "/v1/quality/tasks",
-                    "POST",
-                    {
-                      batch: values.get("batch"),
-                      problem: values.get("problem"),
-                    },
-                  )
-                ).id,
-              ),
+            void create(
+              String(values.get("batch")),
+              String(values.get("problem")),
             );
           }}
         >
@@ -675,7 +691,6 @@ function Manager({ client, run }: Panel) {
           </label>
           <button className="solid">Создать задание</button>
         </form>
-        {task > 0 && <p>Задание № {task} в очереди технолога.</p>}
       </section>
     </>
   );
@@ -687,6 +702,8 @@ function Workspace({ client }: { client: DenimClient }) {
     shopper: "profile",
     technologist: "quality",
     admin: "admin",
+    analyst: "analytics",
+    manager: "analytics",
   };
   const [data, setData] = useState<unknown>();
   const [note, setNote] = useState("");
@@ -694,7 +711,13 @@ function Workspace({ client }: { client: DenimClient }) {
   const [busy, setBusy] = useState(false);
   const [closed, setClosed] = useState(false);
   async function reload() {
-    if (source[role]) setData(await client.send("/v1/" + source[role]));
+    if (role === "admin") {
+      const current = await client.send<Settings>("/v1/admin");
+      setData({
+        ...current,
+        economics: await client.send<Economics>("/v1/analytics"),
+      });
+    } else if (source[role]) setData(await client.send("/v1/" + source[role]));
   }
   const run: Run = async (fn, msg) => {
     setBusy(true);
@@ -734,7 +757,10 @@ function Workspace({ client }: { client: DenimClient }) {
   else if (role === "admin")
     content = <Administration {...panel} data={data as Settings} />;
   else if (role === "support") content = <Lookup {...panel} />;
-  else if (role === "manager") content = <Manager {...panel} />;
+  else if (role === "manager")
+    content = <Manager {...panel} data={data as MapReport} />;
+  else if (role === "analyst")
+    content = <Comparison {...panel} data={data as Economics} />;
   else content = <p>Раздел недоступен для этой роли.</p>;
   return (
     <>

@@ -24,13 +24,16 @@ class Memory:
     @contextmanager
     def transaction(self, actor):
         self.scope = (actor.shop, actor.session)
-        yield SimpleNamespace(decisions=self, catalog=self, stock=self)
+        yield SimpleNamespace(analysis=self, decisions=self, catalog=self, stock=self)
 
     def claim(self, key, digest):
         old, res = self.requests.setdefault((self.scope, key), (digest, None))
         if old != digest:
             raise Conflict("idempotency")
         return res
+
+    def plan(self, running):
+        return None
 
     def release(self):
         return Release("v1", "live", ["B"])

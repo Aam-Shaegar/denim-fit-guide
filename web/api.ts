@@ -79,6 +79,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/analytics": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["summary_v1_analytics_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/analytics.csv": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["download_v1_analytics_csv_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/events": {
     parameters: {
       query?: never;
@@ -89,6 +121,38 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations["record_v1_events_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/experiments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["begin_v1_experiments_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/experiments/{code}/stop": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["finish_v1_experiments__code__stop_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -367,6 +431,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/visits": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["visit_v1_visits_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/visits/open": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["opened_v1_visits_open_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -384,6 +480,30 @@ export interface components {
       selected_sku?: string | null;
       status: "abstain";
       unknown: string[];
+    };
+    Arm: {
+      conversion: number | null;
+      converted: number;
+      delivered: number;
+      margin: number;
+      multiple: number;
+      opened: number;
+      profit_per_visitor: number | null;
+      size_ci: [number, number];
+      size_rate: number | null;
+      unknown_rate: number | null;
+      visitors: number;
+    };
+    Batch: {
+      alert: boolean;
+      batch: string;
+      brand: string;
+      ci: [number, number];
+      delivered: number;
+      rate: number;
+      size_returns: number;
+      style: string;
+      unknown: number;
     };
     Candidate: {
       batch: string;
@@ -423,6 +543,10 @@ export interface components {
       active: boolean;
       origin: string;
     };
+    Economics: {
+      current: boolean;
+      experiment: components["schemas"]["Experiment"] | null;
+    };
     Event: {
       corrects?: components["schemas"]["Identifier"] | null;
       decision_id?: components["schemas"]["Identifier"] | null;
@@ -453,6 +577,23 @@ export interface components {
       visit_id?: components["schemas"]["Identifier"] | null;
       window_days?: number;
     };
+    Experiment: {
+      arms: {
+        [key: string]: components["schemas"]["Arm"];
+      };
+      ci: [number, number] | null;
+      code: string;
+      eligible_for_review: boolean;
+      gain: number | null;
+      holds: string[];
+      pending: number;
+      plan: number;
+      preliminary: boolean;
+      state: string;
+      versions: {
+        [key: string]: string | null;
+      };
+    };
     Grant: {
       owner: components["schemas"]["Identifier"];
       role:
@@ -473,6 +614,10 @@ export interface components {
       revision?: number;
     };
     Length: number;
+    MapReport: {
+      batches: components["schemas"]["Batch"][];
+      current: boolean;
+    };
     NeedInput: {
       candidates: components["schemas"]["Candidate"][];
       catalog_version: string | null;
@@ -486,6 +631,13 @@ export interface components {
       selected_sku?: string | null;
       status: "need_input";
       unknown: string[];
+    };
+    Plan: {
+      code: components["schemas"]["Identifier"];
+      conversion_guard: number;
+      cost_kopecks: number;
+      minimum_effect: number;
+      sd: number;
     };
     RecommendResult: {
       candidates: components["schemas"]["Candidate"][];
@@ -543,6 +695,10 @@ export interface components {
       origin: string;
       owner: components["schemas"]["Identifier"];
     };
+    Started: {
+      code: string;
+      required_per_arm: number;
+    };
     Stock: {
       observed_at: string;
       quantity: number;
@@ -561,6 +717,10 @@ export interface components {
     Verification: {
       checked: boolean;
       version: components["schemas"]["Identifier"];
+    };
+    Visit: {
+      enabled: boolean;
+      visit_id: string | null;
     };
   };
   responses: never;
@@ -702,6 +862,46 @@ export interface operations {
       };
     };
   };
+  summary_v1_analytics_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["Economics"]
+            | components["schemas"]["MapReport"];
+        };
+      };
+    };
+  };
+  download_v1_analytics_csv_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/csv": unknown;
+        };
+      };
+    };
+  };
   record_v1_events_post: {
     parameters: {
       query?: never;
@@ -726,6 +926,64 @@ export interface operations {
         content: {
           "application/json": unknown;
         };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  begin_v1_experiments_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Plan"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Started"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  finish_v1_experiments__code__stop_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       422: {
         headers: {
@@ -1304,6 +1562,42 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
         };
+      };
+    };
+  };
+  visit_v1_visits_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Visit"];
+        };
+      };
+    };
+  };
+  opened_v1_visits_open_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

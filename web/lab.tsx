@@ -7,6 +7,7 @@ const menu = document.getElementById("lab-controls")!;
 const roles: Record<string, string> = {
   technologist: "Технолог",
   manager: "Категорийный менеджер",
+  analyst: "Аналитик",
   support: "Поддержка",
   admin: "Администратор",
 };

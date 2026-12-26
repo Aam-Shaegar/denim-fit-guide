@@ -174,3 +174,84 @@
     font-size: 13px;
   }
 }
+.workspace .economics {
+  background: #132c57;
+  color: #fff;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 20px;
+  align-items: center;
+  padding: 30px;
+}
+.economics strong {
+  font-size: clamp(36px, 4vw, 52px);
+  letter-spacing: -1.6px;
+  font-weight: 550;
+  line-height: 1;
+}
+.workspace .economics p {
+  color: #d5e0fb;
+  margin-bottom: 0;
+}
+.economics h2 {
+  font-weight: 500;
+  font-size: 17px;
+}
+.metric {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(88px, 0.65fr) minmax(20px, 1.4fr) minmax(
+      64px,
+      0.55fr
+    );
+  align-items: center;
+  margin: 22px 0;
+  font-size: 15px;
+}
+.metric b {
+  text-align: right;
+  font-size: 17px;
+}
+.track {
+  height: 13px;
+  border-radius: 4px;
+  background: #2c436e;
+}
+.metric .widget,
+.metric .control {
+  background: #a6c1fc;
+  height: 100%;
+  border-radius: 4px;
+}
+.metric .control {
+  background: #e8efff;
+}
+.workspace tbody th {
+  font-weight: 500;
+}
+.workspace .flag {
+  color: #933420;
+}
+.workspace summary {
+  color: #1d50b3;
+  font-weight: 550;
+  margin-bottom: 12px;
+}
+.workspace table {
+  width: 100%;
+}
+@media (max-width: 740px) {
+  .workspace .economics {
+    grid-template-columns: 1fr;
+    padding: 20px;
+    gap: 0;
+  }
+  .metric {
+    margin: 18px 0 0;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .metric b {
+    font-size: 14px;
+  }
+}

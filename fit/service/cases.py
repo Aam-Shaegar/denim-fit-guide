@@ -4,10 +4,11 @@ from collections.abc import Callable
 from dataclasses import asdict
 from uuid import uuid4
 
+from fit.domain.experiment import group
 from fit.domain.features import FeatureBuilder
 from fit.domain.fit import Compared, FitPolicy, Request
 from fit.domain.outcomes import OrderEvent
-from fit.service.ports import Actor, BlobStore, FitScorer, Transactions
+from fit.service.ports import Actor, BlobStore, FitScorer, Forbidden, Transactions
 from fit.service.rollout import evaluate
 
 
@@ -51,6 +52,14 @@ class Recommend:
             saved = tx.decisions.claim(key, fingerprint(asdict(req)))
             if saved is not None:
                 return saved
+            plan = tx.analysis.plan(True)
+            if plan:
+                visitor, arm = group(plan["salt"], actor.owner)
+                if arm != "widget":
+                    raise Forbidden("control")
+                tx.analysis.opened(plan["code"], visitor)
+                if plan["policy_version"] != self.policy.version:
+                    raise Forbidden("frozen_policy")
             snap = tx.catalog.snapshot(req.style_id)
             previous = tx.decisions.hip_rating() if req.reference.hip else None
             shift = {"tight": 10, "loose": -10}.get(previous, 0)

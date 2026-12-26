@@ -44,6 +44,15 @@ def activate(dsn: str, shop: str, mode: str, brands: list[str], path: Path | Non
         db.execute("SELECT set_config('app.shop',%s,true)", (shop,))
         if not db.execute("SELECT shop FROM shop WHERE shop=%s FOR UPDATE", (shop,)).fetchone():
             raise ValueError("shop")
+        if db.execute(
+            "SELECT 1 FROM experiment WHERE shop=%s AND state='running'", (shop,)
+        ).fetchone():
+            if mode != "off":
+                raise ValueError("experiment frozen")
+            db.execute(
+                "UPDATE experiment SET state='interrupted',stopped=now() WHERE shop=%s AND state='running'",
+                (shop,),
+            )
         if mode == "canary":
             ok = db.execute(
                 """SELECT count(*) AS n FROM scoring_run WHERE shop=%s AND version=%s
