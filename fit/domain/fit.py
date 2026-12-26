@@ -1,0 +1,241 @@
+from dataclasses import dataclass
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from enum import StrEnum
+from math import isfinite
+from typing import Literal
+
+
+class Zone(StrEnum):
+    WAIST = "waist"
+    INSEAM = "inseam"
+    HIP = "hip"
+    RISE = "rise"
+
+
+class Method(StrEnum):
+    FLAT = "flat_v1"
+    BODY = "body"
+    GUIDE = "guide"
+
+
+class SizeError(ValueError):
+    pass
+
+
+def millimetres(value: str | float | Decimal, unit: str) -> int:
+    factor = {"mm": 1, "cm": 10, "in": Decimal("25.4")}.get(unit)
+    if factor is None:
+        raise SizeError("unit")
+    length = Decimal(str(value))
+    if not length.is_finite() or not 0 < length <= 2000:
+        raise SizeError("length")
+    return int((length * factor).to_integral_value(rounding=ROUND_HALF_UP))
+
+
+@dataclass(frozen=True)
+class VariantKey:
+    shop: str
+    style_id: str
+    color: str
+    batch: str
+    size: str
+
+    def __post_init__(self):
+        if not all(
+            x.strip() for x in (self.shop, self.style_id, self.color, self.batch, self.size)
+        ):
+            raise SizeError("missing_key")
+
+
+@dataclass(frozen=True)
+class Measurement:
+    zone: Zone
+    mm: int
+    tolerance: int = 5
+    method: Method = Method.FLAT
+    source: str = "customer"
+
+    def __post_init__(self):
+        if type(self.mm) is not int or not 1 <= self.mm <= 2000:
+            raise SizeError("length")
+        if type(self.tolerance) is not int or not 0 <= self.tolerance <= 50:
+            raise SizeError("tolerance")
+        if not self.source.strip():
+            raise SizeError("source")
+
+
+@dataclass(frozen=True)
+class Garment:
+    waist: Measurement
+    inseam: Measurement
+    hip: Measurement | None = None
+    rise: Measurement | None = None
+    cut: str = "straight"
+    stretch: int | None = None
+
+    def __post_init__(self):
+        for zone in Zone:
+            item = getattr(self, zone)
+            if item is not None and item.zone != zone:
+                raise SizeError("zone")
+        if self.stretch is not None and not 0 <= self.stretch <= 100:
+            raise SizeError("stretch")
+
+    def comparable(self) -> bool:
+        return all(not (m := getattr(self, z)) or m.method == Method.FLAT for z in Zone)
+
+
+@dataclass(frozen=True)
+class Variant:
+    key: VariantKey
+    sku: str
+    brand: str
+    garment: Garment
+    scale: str = "W/L"
+    region: str = "US"
+    valid_from: date = date.min
+    valid_until: date = date.max
+
+    def __post_init__(self):
+        if not all(x.strip() for x in (self.sku, self.brand, self.scale, self.region)):
+            raise SizeError("missing_label")
+        if self.valid_from >= self.valid_until:
+            raise SizeError("interval")
+
+
+@dataclass(frozen=True)
+class Request:
+    style_id: str
+    reference: Garment
+    preference: Literal["same", "looser", "closer"] = "same"
+    allow_partial: bool = False
+
+
+@dataclass(frozen=True)
+class Difference:
+    delta: int
+    distance: int
+    tolerance: int
+
+
+def compare_zone(
+    reference: Measurement, candidate: Measurement, target_shift: int = 0
+) -> Difference:
+    if (
+        reference.zone != candidate.zone
+        or reference.method != Method.FLAT
+        or candidate.method != Method.FLAT
+    ):
+        raise SizeError("method")
+    delta = candidate.mm - reference.mm
+    return Difference(
+        delta, max(0, abs(delta - target_shift) - candidate.tolerance), candidate.tolerance
+    )
+
+
+@dataclass(frozen=True)
+class FitScore:
+    sku: str
+    fit: float
+    risk: float
+
+    def valid(self) -> bool:
+        return all(isfinite(x) and 0 <= x <= 1 for x in (self.fit, self.risk))
+
+
+@dataclass(frozen=True)
+class Compared:
+    item: Variant
+    zones: dict[Zone, Difference]
+
+    @property
+    def loss(self) -> int:
+        return sum(
+            d.distance * (2 if z in (Zone.WAIST, Zone.HIP) else 1) for z, d in self.zones.items()
+        )
+
+    def indistinguishable(self, other: Compared) -> bool:
+        a, b = self.item.garment, other.item.garment
+        return (
+            (a.cut, a.stretch) == (b.cut, b.stretch)
+            and self.zones.keys() == other.zones.keys()
+            and all(
+                abs(d.delta - other.zones[z].delta) <= min(d.tolerance, other.zones[z].tolerance)
+                for z, d in self.zones.items()
+            )
+        )
+
+
+@dataclass(frozen=True)
+class Verdict:
+    status: Literal["compare", "recommend", "need_input", "abstain"]
+    candidates: tuple[Compared, ...] = ()
+    reason: str | None = None
+    winner: str | None = None
+    required: str | None = None
+
+
+class FitPolicy:
+    version = "p3"
+    min_fit = 0.60
+    near_fit = 0.02
+
+    def compare(self, req: Request, items: list[Variant], hip_shift: int = 0) -> list[Compared]:
+        ref = req.reference
+        if not ref.comparable():
+            raise SizeError("reference_method")
+        shift = {"same": 0, "looser": 10, "closer": -10}[req.preference]
+        result = []
+        for v in items:
+            if v.key.style_id != req.style_id or not v.garment.comparable():
+                continue
+            zones = {}
+            for z in Zone:
+                src, dst = getattr(ref, z), getattr(v.garment, z)
+                if src is None or dst is None:
+                    continue
+                offset = shift if z in (Zone.WAIST, Zone.HIP) else 0
+                zones[z] = compare_zone(src, dst, offset + (hip_shift if z == Zone.HIP else 0))
+            result.append(Compared(v, zones))
+        return result
+
+    def decide(
+        self, req: Request, options: list[Compared], scores: dict[str, FitScore] | None = None
+    ) -> Verdict:
+        if not options:
+            return Verdict("abstain", reason="no_verified_grid")
+        if (
+            not req.allow_partial
+            and not req.reference.hip
+            and any(x.item.garment.cut != req.reference.cut and x.item.garment.hip for x in options)
+        ):
+            return Verdict("need_input", required="hip_flat_cm", reason="different_cut")
+        ordered = sorted(options, key=lambda c: (c.loss, c.item.sku))
+        if scores:
+            best = max(s.fit for s in scores.values())
+            if best >= self.min_fit:
+
+                def rank(c: Compared):
+                    s = scores[c.item.sku]
+                    return (
+                        (0, s.risk, -s.fit, c.loss)
+                        if best - s.fit <= self.near_fit
+                        else (1, -s.fit, s.risk, c.loss)
+                    )
+
+                ordered.sort(key=rank)
+            elif (
+                not req.reference.hip
+                and not req.allow_partial
+                and any(c.item.garment.hip for c in options)
+            ):
+                return Verdict("need_input", required="hip_flat_cm", reason="low_confidence")
+            else:
+                return Verdict("abstain", reason="low_confidence")
+        top = tuple(ordered[:2])
+        if len(top) == 2 and top[0].indistinguishable(top[1]):
+            return Verdict("compare", top, "within_tolerance")
+        if scores:
+            return Verdict("recommend", top, winner=top[0].item.sku)
+        return Verdict("compare", top, "measurements")
