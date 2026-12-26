@@ -62,7 +62,25 @@ class OrderEvent:
     schema_version: int = 1
 
 
+@dataclass(frozen=True)
+class Job:
+    id: int
+    digest: str
+    object_key: str
+    attempt: int
+
+
+@dataclass(frozen=True)
+class Problem:
+    number: int
+    batch: str
+    reason: str
+
+
 class CatalogRepository(Protocol):
+    def lease(self) -> Job | None: ...
+    def publish(self, job: Job, items: list[Variant], errors: list[Problem]) -> None: ...
+    def retry(self, job: Job) -> None: ...
     def snapshot(self, style: str) -> Snapshot: ...
     def enqueue(self, digest: str, object_key: str) -> str: ...
 

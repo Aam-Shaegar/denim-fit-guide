@@ -1,0 +1,139 @@
+import os
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from unittest.mock import patch
+
+import pytest
+from moto import mock_aws
+
+from fit.adapters.storage import S3
+from fit.repository.pg import PgCatalogRepository
+from fit.service.cases import ImportCatalog, Recommend
+from fit.service.catalog import CatalogWorker, parse
+from fit.service.ports import Conflict, Unavailable
+from ops.example import sample
+from tests.conftest import SYSTEM, WORKER
+from tests.test_cases import SHOPPER
+from tests.test_fit import anna
+
+
+def test_catalog_error_boundary():
+    rows = sample().decode().splitlines()
+    for change in (("cm", "kg"), ("2099", "2019"), ("37.5", "NaN")):
+        result, errors = parse("sample", "\n".join([rows[0], rows[1].replace(*change)]).encode())
+        assert not result and len(errors) == 1
+    result, errors = parse("sample", (sample().decode() + "\n" + rows[1]).encode("cp1251"))
+    assert len(result) == 2 and len(errors) == 2
+    assert parse("sample", b"x")[1][0].reason == "header"
+
+
+def test_repeated_csv_and_rollback(database, files):
+    use = ImportCatalog(database.transaction, files)
+    run = CatalogWorker(database.transaction, files)
+    content = sample() + b"\nwrong;row"
+    assert use.execute(SYSTEM, content) == use.execute(SYSTEM, content)
+    assert run.run(WORKER) and not run.run(WORKER)
+    with database.pool.connection() as conn:
+        for name in ("catalog", "job", "issue"):
+            assert conn.execute("SELECT COUNT(*) AS n FROM " + name).fetchone()["n"] == 1
+    use.execute(SYSTEM, sample("40"))
+    original = PgCatalogRepository.publish
+
+    def interrupt(*args):
+        original(*args)
+        raise RuntimeError("interrupted")
+
+    with patch.object(PgCatalogRepository, "publish", interrupt), pytest.raises(RuntimeError):
+        run.run(WORKER)
+    with database.transaction(SHOPPER) as u:
+        assert u.catalog.snapshot(anna().style_id).version == "c17"
+    with database.pool.connection() as conn:
+        assert conn.execute("SELECT count(*) n FROM catalog").fetchone()["n"] == 1
+        conn.execute("UPDATE job SET ready_at=now()")
+    assert run.run(WORKER)
+    with database.transaction(SHOPPER) as u:
+        assert u.catalog.snapshot(anna().style_id).version == "c18"
+
+
+def test_parallel_claim_and_scope(grid, files):
+    def call(i):
+        return Recommend(grid.transaction).execute(SHOPPER, "key", anna())
+
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(call, range(16)))
+    assert len({r["decision_id"] for r in results}) == 1
+    with pytest.raises(Conflict):
+        Recommend(grid.transaction).execute(SHOPPER, "key", replace(anna(), preference="closer"))
+    alt = replace(SHOPPER, shop="alt")
+    ImportCatalog(grid.transaction, files).execute(replace(SYSTEM, shop="alt"), sample("41"))
+    assert CatalogWorker(grid.transaction, files).run(replace(WORKER, shop="alt"))
+    result = Recommend(grid.transaction).execute(alt, "key", anna())
+    assert result["decision_id"] != results[0]["decision_id"]
+    assert result["candidates"][0]["waist_delta_cm"] == -1.5
+
+
+def test_lease_fence(database, files):
+    ImportCatalog(database.transaction, files).execute(SYSTEM, sample())
+    with database.transaction(WORKER) as tx:
+        first = tx.catalog.lease()
+    with database.pool.connection() as conn:
+        conn.execute("UPDATE job SET ready_at=now()")
+    with database.transaction(WORKER) as tx:
+        second = tx.catalog.lease()
+        assert second.attempt == first.attempt + 1
+        with pytest.raises(Conflict):
+            tx.catalog.publish(first, [], [])
+
+
+def storage_contract(store):
+    store.put("sample/incoming/file", sample())
+    assert store.get("sample/incoming/file") == sample()
+    store.delete("sample/incoming/file")
+    with pytest.raises((Unavailable, FileNotFoundError)):
+        store.get("sample/incoming/file")
+
+
+def test_storage(files):
+    storage_contract(files)
+    with pytest.raises(ValueError):
+        files.get("../not-allowed")
+    with mock_aws():
+        store = S3("denim-check")
+        store.client.create_bucket(Bucket=store.bucket)
+        storage_contract(store)
+
+
+def test_real_s3(database):
+    if not os.getenv("TF_TEST_S3"):
+        pytest.skip("set TF_TEST_S3 for a dedicated S3 bucket")
+    store = S3("denim-check", os.environ["TF_TEST_S3"])
+    storage_contract(store)
+    ImportCatalog(database.transaction, store).execute(SYSTEM, sample())
+    assert CatalogWorker(database.transaction, store).run(WORKER)
+
+
+def test_scoped_rls_and_constraints(grid):
+    from uuid import uuid4
+
+    from psycopg import errors, sql
+
+    with grid.pool.connection() as conn:
+        with pytest.raises(errors.ForeignKeyViolation), conn.transaction():
+            conn.execute(
+                "INSERT INTO measurement VALUES('alt','c17','B410-30-32','rise',200,5,'flat_v1','test')"
+            )
+        if not conn.execute(
+            "SELECT rolcreaterole OR rolsuper AS allowed FROM pg_roles WHERE rolname=current_user"
+        ).fetchone()["allowed"]:
+            pytest.skip("CREATEROLE is required to exercise non-owner RLS")
+        role = sql.Identifier("rls_" + uuid4().hex)
+        schema = sql.Identifier(conn.execute("SELECT current_schema() AS name").fetchone()["name"])
+        with conn.transaction(force_rollback=True):
+            conn.execute(sql.SQL("CREATE ROLE {} NOLOGIN").format(role))
+            conn.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(schema, role))
+            conn.execute(sql.SQL("GRANT SELECT ON shop,variant TO {}").format(role))
+            conn.execute(sql.SQL("SET LOCAL ROLE {}").format(role))
+            assert not conn.execute("SELECT * FROM shop").fetchall()
+            conn.execute("SELECT set_config('app.shop','alt',true)")
+            assert conn.execute("SELECT shop FROM shop").fetchall() == [{"shop": "alt"}]
+            assert conn.execute("SELECT count(*) AS n FROM variant").fetchone()["n"] == 0

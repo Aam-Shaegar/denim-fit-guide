@@ -5,6 +5,14 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 4s --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -15,5 +23,7 @@ jobs:
           python-version: '3.14.6'
       - run: python tools/guard.py history && python tools/guard.py index
       - run: python -m pip install uv==0.14.0 && uv sync --frozen --extra model
-      - run: uv run --frozen ruff check && uv run --frozen ruff format --check
-      - run: uv run --frozen pytest
+      - run: uv run --frozen --extra model ruff check && uv run --frozen --extra model ruff format --check
+      - run: uv run --frozen --extra model pytest
+        env:
+          TF_TEST_DSN: host=127.0.0.1 port=${{ job.services.postgres.ports[5432] }} dbname=postgres user=postgres
