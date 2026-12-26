@@ -73,7 +73,11 @@ def check(name: str, data: bytes) -> None:
         if any(t.type == tokenize.COMMENT for t in tokenize.tokenize(io.BytesIO(data).readline)):
             raise ValueError(f"{name} comment")
         for node in ast.walk(ast.parse(text)):
-            if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
+            if (
+                isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Constant)
+                and node.value.value is not Ellipsis
+            ):
                 raise ValueError(f"{name} unused literal")
     if (
         path.suffix in {".sql", ".css", ".html", ".svg", ".yaml", ".toml", ".sh", ".conf"}

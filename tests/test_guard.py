@@ -36,3 +36,4 @@ def test_syntax():
         check("fit/sample.py", b"# comment")
     with pytest.raises(ValueError):
         check("fit/sample.py", b'"""description"""')
+    check("fit/port.py", b"def f(): ...")

@@ -1,0 +1,121 @@
+import hashlib
+import json
+from collections.abc import Callable
+from dataclasses import asdict
+from uuid import uuid4
+
+from fit.domain.fit import Compared, FitPolicy, FitScore, Request
+from fit.service.ports import Actor, BlobStore, FitScorer, OrderEvent, Transactions, Unavailable
+
+
+def fingerprint(obj: dict) -> str:
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def match_scores(options: list[Compared], scores: list[FitScore]) -> dict[str, FitScore]:
+    by_sku = {s.sku: s for s in scores if s.valid()}
+    if len(by_sku) != len(scores) or set(by_sku) != {x.item.sku for x in options}:
+        raise Unavailable("invalid_batch")
+    return by_sku
+
+
+def candidate(option: Compared) -> dict:
+    item = option.item
+    return {
+        "sku": item.sku,
+        "size": item.key.size,
+        "batch": item.key.batch,
+        "source": item.garment.waist.source,
+        "cut": item.garment.cut,
+        "stretch": item.garment.stretch,
+        "tolerance_cm": {z.value: d.tolerance / 10 for z, d in option.zones.items()},
+        **{f"{z}_delta_cm": d.delta / 10 for z, d in option.zones.items()},
+    }
+
+
+def decision_id() -> str:
+    return "d_" + uuid4().hex
+
+
+class Recommend:
+    def __init__(
+        self,
+        transactions: Transactions,
+        scorer: FitScorer | None = None,
+        identify: Callable[[], str] = decision_id,
+    ):
+        self.transactions = transactions
+        self.scorer = scorer
+        self.identify = identify
+        self.policy = FitPolicy()
+
+    def execute(self, actor: Actor, key: str, req: Request) -> dict:
+        actor.allow("shopper")
+        with self.transactions(actor) as tx:
+            saved = tx.decisions.claim(key, fingerprint(asdict(req)))
+            if saved is not None:
+                return saved
+            snap = tx.catalog.snapshot(req.style_id)
+            options = self.policy.compare(req, snap.items)
+            scores = None
+            version = None
+            fallback = None
+            if self.scorer and options:
+                try:
+                    batch = self.scorer.score_batch(req, options)
+                    scores = match_scores(options, batch.scores)
+                    version = batch.version
+                except Unavailable as e:
+                    fallback = str(e)
+            verdict = self.policy.decide(req, options, scores)
+            candidates = [candidate(c) for c in verdict.candidates]
+            response = {
+                "decision_id": self.identify(),
+                "status": verdict.status,
+                "method": "model" if version else "measurements",
+                "candidates": candidates,
+                "unknown": [
+                    z + "_fit"
+                    for z in ("hip", "rise")
+                    if any(z + "_delta_cm" not in c for c in candidates)
+                ],
+                "catalog_version": snap.version,
+                "policy_version": self.policy.version,
+                "model_version": version,
+                "reason": verdict.reason,
+                "fallback": fallback,
+                "selected_sku": verdict.winner,
+                "required_measurement": verdict.required,
+            }
+            tx.decisions.complete(key, response)
+            return response
+
+
+class ImportCatalog:
+    def __init__(self, transactions: Transactions, store: BlobStore):
+        self.transactions = transactions
+        self.store = store
+
+    def execute(self, actor: Actor, content: bytes) -> str:
+        actor.allow("integration", "technologist")
+        digest = hashlib.sha256(content).hexdigest()
+        key = f"{actor.shop}/incoming/{digest}"
+        self.store.put(key, content)
+        with self.transactions(actor) as tx:
+            return tx.catalog.enqueue(digest, key)
+
+
+class RecordOrderEvent:
+    def __init__(self, transactions: Transactions):
+        self.transactions = transactions
+
+    def execute(self, actor: Actor, event: OrderEvent) -> bool:
+        actor.allow("integration")
+        with self.transactions(actor) as tx:
+            return tx.events.record(event)
+
+
+def select(transactions: Transactions, actor: Actor, sku: str) -> bool:
+    actor.allow("shopper")
+    with transactions(actor) as tx:
+        return tx.stock.check(sku) > 0

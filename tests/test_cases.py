@@ -1,0 +1,122 @@
+import ast
+from contextlib import contextmanager
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from fit.domain.fit import FitScore
+from fit.service.cases import Recommend, select
+from fit.service.ports import Actor, Conflict, Forbidden, Prediction, Snapshot
+from tests.test_fit import anna, jeans
+
+SHOPPER = Actor("sample", "s_205", "v1", "shopper")
+
+
+class Memory:
+    def __init__(self):
+        self.snap = Snapshot("c17", [jeans(375, "29"), jeans()])
+        self.requests = {}
+        self.reads = 0
+
+    @contextmanager
+    def transaction(self, actor):
+        self.scope = (actor.shop, actor.session)
+        yield SimpleNamespace(decisions=self, catalog=self, stock=self)
+
+    def claim(self, key, digest):
+        old, res = self.requests.setdefault((self.scope, key), (digest, None))
+        if old != digest:
+            raise Conflict("idempotency")
+        return res
+
+    def complete(self, key, result):
+        self.requests[self.scope, key] = (self.requests[self.scope, key][0], result)
+
+    def snapshot(self, style):
+        self.reads += 1
+        return self.snap
+
+    def check(self, sku):
+        return int(sku == jeans().sku)
+
+
+class Reverse:
+    def __init__(self, extra=False):
+        self.extra = extra
+
+    def score_batch(self, req, options):
+        scores = [
+            FitScore(x.item.sku, 0.89 if x.item.sku == jeans().sku else 0.65, 0.3)
+            for x in reversed(options)
+        ]
+        if self.extra:
+            scores.append(FitScore("unknown", 1, 0))
+        return Prediction("v1", scores)
+
+
+def test_batch():
+    store = Memory()
+    res = Recommend(store.transaction, Reverse()).execute(SHOPPER, "K", anna())
+    assert res["selected_sku"] == jeans().sku
+    res = Recommend(store.transaction, Reverse(True)).execute(SHOPPER, "K2", anna())
+    assert (
+        res["status"] == "compare"
+        and res["model_version"] is None
+        and res["fallback"] == "invalid_batch"
+    )
+    assert select(store.transaction, SHOPPER, jeans().sku)
+    assert not select(store.transaction, SHOPPER, "missing")
+
+
+def test_replay():
+    m = Memory()
+    use = Recommend(m.transaction)
+    result = use.execute(SHOPPER, "K7", anna())
+    m.snap = Snapshot("c18", [])
+    assert result == use.execute(SHOPPER, "K7", anna()) and m.reads == 1
+    with pytest.raises(Conflict):
+        use.execute(SHOPPER, "K7", replace(anna(), preference="looser"))
+    for actor in (replace(SHOPPER, shop="B"), replace(SHOPPER, session="s_206")):
+        assert use.execute(actor, "K7", anna())["status"] == "abstain"
+    with pytest.raises(Forbidden):
+        use.execute(replace(SHOPPER, role="support"), "K7", anna())
+
+
+def test_dependency_direction():
+    restrictions = {
+        "domain": {
+            "fit.service",
+            "fit.repository",
+            "fit.adapters",
+            "fit.transport",
+            "fastapi",
+            "psycopg",
+            "boto3",
+            "catboost",
+        },
+        "service": {
+            "fit.repository",
+            "fit.transport",
+            "fit.adapters",
+            "fastapi",
+            "psycopg",
+            "boto3",
+            "catboost",
+            "httpx",
+        },
+        "transport": {"fit.repository", "fit.adapters", "psycopg", "boto3", "catboost"},
+        "repository": {"fit.transport", "fastapi", "catboost", "boto3"},
+    }
+    for layer, denied in restrictions.items():
+        for path in (Path("fit") / layer).rglob("*.py"):
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.Import):
+                    names = [x.name for x in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    assert node.level == 0, path
+                    names = [node.module + "." + x.name for x in node.names]
+                else:
+                    continue
+                assert not any(n == d or n.startswith(d + ".") for n in names for d in denied), path
