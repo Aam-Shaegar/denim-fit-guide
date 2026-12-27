@@ -9,6 +9,16 @@ from fit.service.cases import ImportCatalog
 from fit.service.people import People
 from fit.service.ports import Actor
 from fit.transport.schema import Identifier, Input, Reference, Session, SessionRequest
+from fit.transport.views import (
+    Deletion,
+    Diagnostic,
+    Profile,
+    Quality,
+    Saved,
+    Settings,
+    TaskNumber,
+    Upload,
+)
 
 
 class StaffLogin(SessionRequest):
@@ -70,16 +80,16 @@ def register_people(app: FastAPI, access: Access, visitor, merchant, imports: Im
     def staff(payload: StaffLogin, actor: Annotated[Actor, Depends(merchant)]):
         return access.staff(actor, payload.owner, payload.origin, payload.code)
 
-    @app.get("/v1/profile")
+    @app.get("/v1/profile", response_model=Profile)
     def profile(actor: Logged):
         return people.profile(actor)
 
-    @app.put("/v1/profile/consent")
+    @app.put("/v1/profile/consent", response_model=Profile)
     def consent(payload: Consent, actor: Logged):
         people.consent(actor, payload.store, payload.history, payload.training)
         return people.profile(actor)
 
-    @app.put("/v1/profile/items")
+    @app.put("/v1/profile/items", response_model=Saved)
     def save(payload: Item, actor: Logged):
         if bool(payload.id) != bool(payload.revision):
             raise SizeError("revision")
@@ -89,20 +99,20 @@ def register_people(app: FastAPI, access: Access, visitor, merchant, imports: Im
             )
         }
 
-    @app.delete("/v1/profile", status_code=202)
+    @app.delete("/v1/profile", status_code=202, response_model=Deletion)
     def delete(actor: Logged):
         people.delete(actor)
         return {"accepted": True}
 
-    @app.get("/v1/support/{decision_id}")
+    @app.get("/v1/support/{decision_id}", response_model=Diagnostic)
     def diagnostic(decision_id: Identifier, actor: Logged):
         return people.diagnostic(actor, decision_id)
 
-    @app.get("/v1/admin")
+    @app.get("/v1/admin", response_model=Settings)
     def admin(actor: Logged):
         return people.settings(actor)
 
-    @app.put("/v1/admin/settings")
+    @app.put("/v1/admin/settings", response_model=Settings)
     def configure(payload: Setting, actor: Logged):
         people.configure(
             actor,
@@ -113,21 +123,21 @@ def register_people(app: FastAPI, access: Access, visitor, merchant, imports: Im
         )
         return people.settings(actor)
 
-    @app.put("/v1/admin/staff")
+    @app.put("/v1/admin/staff", response_model=Settings)
     def grant(payload: Grant, actor: Logged):
         people.role(actor, payload.owner, payload.role)
         return people.settings(actor)
 
-    @app.put("/v1/admin/domains")
+    @app.put("/v1/admin/domains", response_model=Settings)
     def domain(payload: Domain, actor: Logged):
         people.domain(actor, payload.origin, payload.active)
         return people.settings(actor)
 
-    @app.get("/v1/quality")
+    @app.get("/v1/quality", response_model=Quality)
     def tasks(actor: Logged):
         return people.queue(actor)
 
-    @app.post("/v1/quality/imports", status_code=202)
+    @app.post("/v1/quality/imports", status_code=202, response_model=Upload)
     def quality_import(
         actor: Logged,
         content: Annotated[bytes, Body(media_type="text/csv", min_length=1, max_length=5_000_000)],
@@ -135,16 +145,16 @@ def register_people(app: FastAPI, access: Access, visitor, merchant, imports: Im
         actor.allow("technologist")
         return {"job_id": imports.execute(actor, content)}
 
-    @app.post("/v1/quality/tasks")
+    @app.post("/v1/quality/tasks", response_model=TaskNumber)
     def task(payload: Task, actor: Logged):
         return {"id": people.task(actor, payload.batch, payload.problem)}
 
-    @app.post("/v1/quality/tasks/{identity}/verify")
+    @app.post("/v1/quality/tasks/{identity}/verify", response_model=Quality)
     def verify(identity: int, payload: Verification, actor: Logged):
         people.inspect(actor, identity, payload.version, payload.checked)
         return people.queue(actor)
 
-    @app.put("/v1/quality/quarantine")
+    @app.put("/v1/quality/quarantine", response_model=Quality)
     def quarantine(payload: Isolation, actor: Logged):
         people.isolate(actor, payload.batch, payload.active)
         return people.queue(actor)

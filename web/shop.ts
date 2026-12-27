@@ -1,3 +1,5 @@
+import type { components } from "./api.js";
+type Models = components["schemas"];
 import type { Shop, Session } from "./sdk";
 
 function byId<T extends HTMLElement = HTMLElement>(id: string) {
@@ -196,8 +198,7 @@ async function start() {
     signal: AbortSignal.timeout(3500),
   });
   if (!assignment.ok) throw new Error("assignment");
-  const choice: { enabled: boolean; visit_id: string | null } =
-    await assignment.json();
+  const choice: Models["Visit"] = await assignment.json();
   visit = choice.visit_id ?? undefined;
   if (!choice.enabled) {
     host.hidden = true;
@@ -218,22 +219,9 @@ async function start() {
       },
       { once: true },
     );
-  type Grid = {
-    items: {
-      sku: string;
-      brand: string;
-      key: { size: string; style_id: string };
-      garment: {
-        waist: { mm: number };
-        inseam: { mm: number };
-        hip?: { mm: number };
-        cut: "straight";
-      };
-    }[];
-  };
   const refs: NonNullable<Shop["references"]> = [];
   try {
-    const grid = await client.send<Grid>("/v1/grid/A-205");
+    const grid = await client.send<Models["Grid"]>("/v1/grid/A-205");
     for (const r of grid.items)
       refs.push({
         id: r.sku,
@@ -241,22 +229,13 @@ async function start() {
         waist: r.garment.waist.mm / 10,
         inseam: r.garment.inseam.mm / 10,
         hip: r.garment.hip ? r.garment.hip.mm / 10 : undefined,
-        cut: r.garment.cut,
+        cut: r.garment.cut ?? "straight",
       });
   } catch {
     lab.textContent = "Справочник недоступен. Введите мерки вручную.";
   }
   try {
-    const profile = await client.send<{
-      items: {
-        label: string;
-        id: string;
-        waist_mm: number;
-        inseam_mm: number;
-        hip_mm: number | null;
-        cut: "straight";
-      }[];
-    }>("/v1/profile");
+    const profile = await client.send<Models["Profile"]>("/v1/profile");
     for (const pair of profile.items)
       refs.push({
         id: pair.id,

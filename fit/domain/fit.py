@@ -79,7 +79,7 @@ class Garment:
     inseam: Measurement
     hip: Measurement | None = None
     rise: Measurement | None = None
-    cut: str = "straight"
+    cut: Literal["slim", "tapered", "straight", "wide"] = "straight"
     stretch: int | None = None
 
     def __post_init__(self):

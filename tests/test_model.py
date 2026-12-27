@@ -56,7 +56,12 @@ def test_chains_and_future(tmp_path):
 
 
 def test_model_training_and_server(trained, tmp_path):
+    from pathlib import Path
+
+    from ops.schema import scoring_schema
+
     path, report = trained
+    assert Path("docs/api/scoring.json").read_text() == scoring_schema(path)
     assert report["fit"]["log_loss"] < report["baseline"]["log_loss"]
     assert report["segments"]["held_brand"]["n"] and not report["screen_gate"]
     assert report["risk"]["n"] > 0
@@ -76,6 +81,10 @@ def test_model_training_and_server(trained, tmp_path):
         headers = {"X-Model-Key": key}
         assert c.post("/score", headers=headers, json=body | {"version": "bad"}).status_code == 409
         assert c.post("/score", headers={"X-Model-Key": "bad"}, json=body).status_code == 403
+        assert (
+            c.post("/score", headers=headers, json=body | {"items": body["items"] * 2}).status_code
+            == 422
+        )
         result = c.post("/score", headers=headers, json=body)
         assert result.status_code == 200, result.text
         assert result.json()["scores"] == [asdict(Bundle(path).score([row])[0])]

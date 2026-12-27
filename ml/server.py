@@ -21,11 +21,18 @@ class Batch(BaseModel):
     items: list[Features] = Field(min_length=1, max_length=MAX_CANDIDATES)
 
 
-class Response(BaseModel):
+class Version(BaseModel):
     schema_id: str
     policy: str
     version: str
+
+
+class Response(Version):
     scores: list[FitScore]
+
+
+class Failure(BaseModel):
+    code: str
 
 
 def application(path: Path, key: str, digest: str) -> FastAPI:
@@ -38,11 +45,19 @@ def application(path: Path, key: str, digest: str) -> FastAPI:
     async def invalid(request, exc):
         return JSONResponse({"code": "features"}, 422)
 
-    @api.get("/ready")
+    @api.get("/ready", response_model=Version)
     def ready():
         return {"version": bundle.info["version"], "schema_id": SCHEMA, "policy": FitPolicy.version}
 
-    @api.post("/score", response_model=Response)
+    @api.post(
+        "/score",
+        response_model=Response,
+        responses={
+            422: {"model": Failure},
+            403: {"description": "Access denied"},
+            409: {"description": "Incompatible model"},
+        },
+    )
     def score(batch: Batch, x_model_key: Annotated[str, Header()]):
         if not hmac.compare_digest(key.encode(), x_model_key.encode()):
             raise HTTPException(403)
@@ -53,7 +68,7 @@ def application(path: Path, key: str, digest: str) -> FastAPI:
         ):
             raise HTTPException(409)
         if len({f.sku for f in batch.items}) != len(batch.items):
-            raise HTTPException(422)
+            return JSONResponse({"code": "duplicates"}, 422)
         return ready() | {"scores": bundle.score(batch.items)}
 
     return api

@@ -18,6 +18,7 @@ from fit.transport.events import register_events
 from fit.transport.people import register_people
 from fit.transport.schema import Identifier, Recommendation, Result, Session, SessionRequest, Stock
 from fit.transport.telemetry import Traffic
+from fit.transport.views import Availability, Failure, Grid, Health, Readiness, Upload
 
 
 def create_app(
@@ -28,7 +29,12 @@ def create_app(
         with resources():
             yield
 
-    app = FastAPI(title="Denim Fit Guide", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Denim Fit Guide",
+        version="1.0.0",
+        lifespan=lifespan,
+        responses={code: {"model": Failure} for code in (403, 404, 409, 411, 413, 422, 429, 503)},
+    )
     bearer = HTTPBearer()
     traffic = Traffic()
     monitoring = Monitoring(access.transactions)
@@ -91,13 +97,13 @@ def create_app(
     for error in errors:
         app.add_exception_handler(error, failure)
 
-    @app.get("/v1/admin/health")
+    @app.get("/v1/admin/health", response_model=Health)
     def health(actor: Annotated[Actor, Depends(visitor)], month: date | None = None):
         if month and month.year >= 9999:
             raise SizeError("month")
         return monitoring.summary(actor, month) | {"process": traffic.read(actor.shop)}
 
-    @app.get("/ready")
+    @app.get("/ready", response_model=Readiness)
     def readiness():
         ready()
         return {"status": "ready"}
@@ -115,10 +121,6 @@ def create_app(
         "/v1/recommendations",
         response_model=Result,
         response_model_exclude_unset=True,
-        responses={
-            409: {"description": "Request key reused"},
-            403: {"description": "Session denied"},
-        },
     )
     def explain(
         payload: Recommendation,
@@ -129,8 +131,8 @@ def create_app(
             raise Forbidden("session_mismatch")
         return recommend.execute(actor, idempotency_key, payload.request())
 
-    @app.get("/v1/stock/{sku}")
-    def stock(sku: Identifier, actor: Annotated[Actor, Depends(visitor)]) -> dict[str, bool]:
+    @app.get("/v1/stock/{sku}", response_model=Availability)
+    def stock(sku: Identifier, actor: Annotated[Actor, Depends(visitor)]):
         return {"available": select(access.transactions, actor, sku)}
 
     @app.put("/v1/stock/{sku}", status_code=204)
@@ -139,7 +141,7 @@ def create_app(
         stock_update(access.transactions, actor, sku, payload.quantity, payload.observed_at)
         return Response(status_code=204)
 
-    @app.post("/v1/imports", status_code=202)
+    @app.post("/v1/imports", status_code=202, response_model=Upload)
     def upload(
         content: Annotated[bytes, Body(media_type="text/csv", min_length=1, max_length=5_000_000)],
         actor: Annotated[Actor, Depends(merchant)],
@@ -147,7 +149,7 @@ def create_app(
         access.integration(actor)
         return {"job_id": imports.execute(actor, content)}
 
-    @app.get("/v1/grid/{style}")
+    @app.get("/v1/grid/{style}", response_model=Grid)
     def grid(style: Identifier, actor: Annotated[Actor, Depends(visitor)]):
         return grid_info(access.transactions, actor, style)
 

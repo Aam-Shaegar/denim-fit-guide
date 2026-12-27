@@ -95,11 +95,34 @@ def test_variants(api):
 
 
 def test_schema_file():
+    import json
     from pathlib import Path
 
     from ops.schema import schema
 
     assert Path("docs/api/openapi.json").read_text() == schema()
+    spec = json.loads(schema())
+    for path, methods in spec["paths"].items():
+        for operation in methods.values():
+            replies = operation["responses"]
+            for status, reply in replies.items():
+                if status in ("200", "201", "202") and not path.endswith(".csv"):
+                    assert reply["content"]["application/json"]["schema"], path
+            assert replies["422"]["content"]["application/json"]["schema"]["$ref"].endswith(
+                "/Failure"
+            )
+    diagnosis = spec["components"]["schemas"]["Diagnostic"]["properties"]
+    assert set(diagnosis) == {
+        "decision_id",
+        "catalog_version",
+        "policy_version",
+        "model_version",
+        "status",
+        "method",
+        "reason",
+        "fallback",
+        "created_at",
+    }
 
 
 def test_reject_unsafe_fields_and_coercion(api):
@@ -113,3 +136,17 @@ def test_reject_unsafe_fields_and_coercion(api):
     assert c.put("/v1/profile/items", json=bad, headers=h).status_code == 422
     with api.db.pool.connection() as conn:
         assert not conn.execute("SELECT * FROM profile").fetchall()
+
+
+def test_documented_request_response(api):
+    import json
+    import re
+    from pathlib import Path
+
+    examples = re.findall(
+        r"\x60{3}json\n(.*?)\n\x60{3}", Path("docs/api/README.md").read_text(), re.S
+    )
+    query, answer = map(json.loads, examples)
+    api.rec.identify = lambda: "d_812"
+    received = api.client.post(PATH, headers=api.headers, json=query)
+    assert received.status_code == 200 and received.json() == answer

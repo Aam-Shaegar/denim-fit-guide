@@ -68,7 +68,7 @@ export class DenimClient implements FitClient {
   }
   async available(sku: string) {
     return (
-      await this.send<{ available: boolean }>(
+      await this.send<Models["Availability"]>(
         "/v1/stock/" + encodeURIComponent(sku),
       )
     ).available;

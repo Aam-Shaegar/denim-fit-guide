@@ -10,6 +10,7 @@ from fit.service.cases import RecordOrderEvent
 from fit.service.events import Outcomes, verify
 from fit.service.ports import Actor
 from fit.transport.schema import Identifier, Input
+from fit.transport.views import EventReceipt, Reconciled
 
 
 class Event(Input):
@@ -84,14 +85,14 @@ def register_events(app: FastAPI, access: Access, merchant):
     ):
         return x_shop, x_timestamp, await req.body(), x_signature
 
-    @app.post("/v1/events")
+    @app.post("/v1/events", response_model=EventReceipt)
     def record(req: Request, payload: Event, parts: Annotated[tuple, Depends(signed)]):
         actor = verify(access, *parts)
         req.state.shop = actor.shop
         created = use.execute(actor, OrderEvent(**payload.model_dump()))
         return {"created": created}
 
-    @app.post("/v1/reconcile")
+    @app.post("/v1/reconcile", response_model=Reconciled)
     def reconcile(payload: Reconcile, actor: Annotated[Actor, Depends(merchant)]):
         access.integration(actor)
         return outcomes.reconcile(actor, payload.day, payload.delivered, payload.complete)

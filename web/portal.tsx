@@ -1,3 +1,4 @@
+import type { components } from "./api.js";
 import { useState, useEffect, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, type DenimClient } from "./sdk.js";
@@ -10,96 +11,12 @@ import {
   type MapReport,
 } from "./analytics";
 
-type Pair = {
-  id: string;
-  revision: number;
-  label: string;
-  waist_mm: number;
-  inseam_mm: number;
-  hip_mm: number | null;
-  cut: string;
-};
-type Profile = {
-  consent: { training: boolean; history: boolean } | null;
-  items: Pair[];
-};
-type Issue = {
-  id: number;
-  batch: string;
-  problem: string;
-  row_number: number | null;
-  resolved_at: string | null;
-  checked_version: string | null;
-};
-type Measure = {
-  version: string;
-  active: boolean;
-  blocked: string | null;
-  sku: string;
-  size: string;
-  batch: string;
-  zone: string;
-  mm: number;
-  tolerance: number;
-  method: string;
-  source: string;
-};
-type Quality = {
-  issues: Issue[];
-  measurements: Measure[];
-  jobs: { id: number; state: string; result: string | null }[];
-};
-type Health = {
-  source: {
-    current: boolean;
-    pilot_ready: boolean;
-    delivery_gap: number;
-    last_complete: string | null;
-  };
-  usage: {
-    visits: number;
-    successful: number;
-    cancelled_units: number;
-    delivered_units: number;
-    refusals: number;
-    month: string;
-  };
-  queue: {
-    failed: number;
-    running: number;
-    pending: number;
-    oldest_seconds: number;
-  };
-  model_24h: {
-    attempts: number;
-    failures: number;
-    timeouts: number;
-    p95_ms: number | null;
-  };
-  size_shift: number | null;
-  process: {
-    requests?: number;
-    since: string;
-    over_300ms?: number;
-    http_5xx?: number;
-  };
-};
-type Settings = {
-  economics?: Economics;
-  health?: Health;
-  revision: number;
-  enabled: boolean;
-  integration_enabled: boolean;
-  retention_days: number;
-  domains: string[];
-  staff: { role: string; owner_id: string }[];
-  audit: {
-    occurred_at: string;
-    action: string;
-    operator: string;
-    target: string;
-  }[];
-};
+type Models = components["schemas"];
+type Pair = Models["SavedPair"];
+type Profile = Models["Profile"];
+type Quality = Models["Quality"];
+type Health = Models["Health"];
+type Settings = Models["Settings"] & { economics?: Economics; health?: Health };
 type Run = (operation: () => Promise<unknown>, note?: string) => Promise<void>;
 export type Panel = { client: DenimClient; run: Run };
 const labels: Record<string, string> = {
@@ -733,7 +650,7 @@ function Administration({ client, run, data }: { data: Settings } & Panel) {
 }
 
 function Lookup({ client, run }: Panel) {
-  const [result, setResult] = useState<Record<string, string>>();
+  const [result, setResult] = useState<Models["Diagnostic"]>();
   return (
     <>
       <h1>Диагностика</h1>
@@ -745,7 +662,7 @@ function Lookup({ client, run }: Panel) {
             setResult(undefined);
             void run(async () =>
               setResult(
-                await client.send(
+                await client.send<Models["Diagnostic"]>(
                   "/v1/support/" + encodeURIComponent(String(values.get("id"))),
                 ),
               ),
@@ -772,7 +689,7 @@ function Lookup({ client, run }: Panel) {
             }).map(([field, title]) => (
               <div className="entry" key={field}>
                 <dt>{title}</dt>
-                <dd>{result[field] || "—"}</dd>
+                <dd>{result[field as keyof Models["Diagnostic"]] || "—"}</dd>
               </div>
             ))}
           </dl>
