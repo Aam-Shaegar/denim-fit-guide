@@ -18,6 +18,7 @@ from deploy.company import (
     ingress,
     location,
     locked,
+    networks,
     private,
     snapshot,
     validate,
@@ -186,3 +187,49 @@ def test_snapshot_skips_browser_state(tmp_path):
     assert "--snapshot=00000002-00000001-1" in args
     for table in ("access_session", "embed_context", "replay"):
         assert "--exclude-table-data=public." + table in args
+
+
+def test_custom_networks_are_private_split_and_bound_to_instance(tmp_path):
+    assert networks(None) is None
+    for invalid in (
+        "8.8.8.0/26",
+        "::/26",
+        "127.0.0.0/26",
+        "172.20.1.1/26",
+        "172.20.1.0/24",
+        "169.254.10.0/26",
+        "not-an-address",
+        "",
+    ):
+        with pytest.raises(SetupError):
+            networks(invalid)
+    for network in ("10.0.0.0/26", "172.16.0.0/26", "192.168.9.0/26"):
+        data = json.loads(networks(network))
+        assert set(data) == {"networks"}
+        for name, offset in (("core", 0), ("files", 16), ("front", 32)):
+            block = network[:-4] + str(offset) + "/28"
+            assert data["networks"][name] == {"ipam": {"config": [{"subnet": block}]}}
+
+    metadata = {
+        "schema": 1,
+        "id": "dfg" + "e" * 16,
+        "digest": "sha256:" + "f" * 64,
+        "shop": "firm",
+        "admin": "director",
+        "port": 8044,
+        "office": ORIGIN,
+    }
+    assert Instance(tmp_path, metadata).command("ps").count("-f") == 1
+    node = Instance(tmp_path, metadata | {"subnet": "172.16.2.0/26"})
+
+    def fake(directory, *args):
+        (directory / "shops").write_text("test")
+
+    with patch.object(node, "generate", side_effect=fake):
+        node.init(None)
+    node = Instance(tmp_path)
+    node.verify(check_image=False)
+    assert node.command("ps")[-3:] == ["-f", str(tmp_path / "networks.json"), "ps"]
+    (tmp_path / "networks.json").write_text("{}")
+    with pytest.raises(SetupError):
+        node.verify(check_image=False)

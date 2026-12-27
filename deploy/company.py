@@ -2,6 +2,7 @@ import argparse
 import fcntl
 import hashlib
 import http.client
+import ipaddress
 import json
 import os
 import re
@@ -117,6 +118,29 @@ def validate(shop, admin, port, origin):
     )
 
 
+def networks(subnet: str | None):
+    if subnet is None:
+        return None
+    message = "Укажите адрес свободной частной IPv4-сети с префиксом /26."
+    try:
+        block = ipaddress.IPv4Network(subnet)
+    except ValueError as exc:
+        raise SetupError(message) from exc
+    ranges = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    require(
+        str(block) == subnet
+        and block.prefixlen == 26
+        and any(block.subnet_of(ipaddress.IPv4Network(cidr)) for cidr in ranges),
+        message,
+    )
+    parts = block.subnets(new_prefix=28)
+    plan = {
+        name: {"ipam": {"config": [{"subnet": str(next(parts))}]}}
+        for name in ("core", "files", "front")
+    }
+    return json.dumps({"networks": plan}, indent=2) + "\n"
+
+
 def available(port):
     with socket.socket() as sock:
         try:
@@ -217,9 +241,11 @@ class Instance:
     def __init__(self, home, metadata=None):
         self.home = home
         self.config = home / "instance.json"
+        self.overlay = home / "networks.json"
         if metadata is None:
             regular(self.config)
             metadata = json.loads(self.config.read_text())
+        self.plan = networks(metadata.get("subnet"))
         self.info = metadata
         self.id = metadata["id"]
         self.shop = metadata["shop"]
@@ -257,6 +283,7 @@ class Instance:
             self.id,
             "-f",
             str(self.home / "company.yaml"),
+            *(["-f", str(self.overlay)] if self.plan else []),
             *args,
         ]
 
@@ -271,6 +298,9 @@ class Instance:
                 checksum(file) == self.info["config"][name],
                 "Файлы развёртывания изменены. Восстановите оригиналы из той же версии.",
             )
+        if self.plan:
+            regular(self.overlay)
+            require(self.overlay.read_text() == self.plan, "Схема сетей установки изменена.")
         if not check_image:
             return
         private(self.directory)
@@ -319,6 +349,8 @@ class Instance:
         (self.home / "result").mkdir(mode=0o700)
         for name in STACK:
             shutil.copyfile(SOURCE / name, self.home / name)
+        if self.plan:
+            write(self.overlay, self.plan)
         self.info["config"] = {name: checksum(self.home / name) for name in STACK}
         if key:
             destination = self.directory / "shops"
@@ -593,6 +625,8 @@ def install(args, home):
         info = {k: original[k] for k in ("shop", "admin", "port", "office")}
     validate(info["shop"], info["admin"], info["port"], info["office"])
     require(not home.exists(), "Нужен новый каталог установки.")
+    networks(args.subnet)
+    info["subnet"] = args.subnet
     available(info["port"])
     project = "dfg" + secrets.token_hex(8)
     info.update(id=project, schema=1, digest=build(project, args.image))
@@ -626,6 +660,9 @@ def parse(argv=None):
             "--home", type=Path, required=True, help="Закрытая папка установки вне проекта"
         )
         if action in ("create", "restore"):
+            cmd.add_argument(
+                "--subnet", help="Свободная частная сеть IPv4 /26 для трёх сетей Compose"
+            )
             cmd.add_argument("--image", help="Проверенный локальный образ API вместо сборки")
         if action == "create":
             cmd.add_argument("--shop", required=True)

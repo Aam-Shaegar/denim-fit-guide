@@ -7,15 +7,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-from deploy.company import Instance, SetupError, checksum, docker, ingress
+from deploy.company import Instance, SetupError, checksum, docker, ingress, networks
 from tools.containers import port
 
 
-def trial(root: Path, image: str | None, evidence: Path | None):
+def trial(root: Path, image: str | None, evidence: Path | None, subnet: str | None = None):
     original, restored, archive = (root / name for name in ("original", "restored", "archive"))
     name = "trial" + secrets.token_hex(5)
     address = port()
     build = ["--image", image] if image else []
+    allocation = ["--subnet", subnet] if subnet else []
     env = os.environ.copy()
     if evidence:
         evidence.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -120,8 +121,20 @@ else:
         )
 
     try:
-        call("create", original, "--shop", name, "--admin", "director", "--port", address, *build)
+        call(
+            "create",
+            original,
+            "--shop",
+            name,
+            "--admin",
+            "director",
+            "--port",
+            address,
+            *build,
+            *allocation,
+        )
         first = Instance(original)
+        assert first.plan == networks(subnet)
         proxy(first)
         isolation(first)
         assert (
@@ -152,9 +165,10 @@ else:
             original / "secrets/shops",
             "--image",
             first.image,
+            *allocation,
         )
         second = Instance(restored)
-        assert first.id != second.id
+        assert first.id != second.id and second.plan == first.plan
         for table in ("access_session", "embed_context", "replay"):
             assert second.sql("SELECT count(*) FROM " + table) == "0"
         assert checksum(first.directory / "inbox") != checksum(second.directory / "inbox")
@@ -186,7 +200,8 @@ else:
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--image")
+    cli.add_argument("--subnet")
     cli.add_argument("--evidence", type=Path)
     config = cli.parse_args()
     with tempfile.TemporaryDirectory(prefix="denim-trial-", dir="/tmp") as tmp:
-        trial(Path(tmp).resolve(), config.image, config.evidence)
+        trial(Path(tmp).resolve(), config.image, config.evidence, config.subnet)
