@@ -38,6 +38,6 @@ jobs:
           trap 'kill "$pid"' EXIT
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8741/ -o /dev/null
           npm run e2e
-          TF_ENGINE=webkit npm run e2e
+          TF_ENGINE=webkit TF_PILOT=1 npm run e2e
         env:
           TF_LAB_DSN: host=127.0.0.1 port=${{ job.services.postgres.ports['5432'] }} dbname=postgres user=postgres

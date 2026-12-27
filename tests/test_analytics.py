@@ -179,3 +179,33 @@ def test_unknown_reasons_block_start(api):
     )
     assert signed(api, correction).is_success
     assert c.post(BEGIN, headers=admin, json=PLAN).is_success
+
+
+def test_resume_local_example(api):
+    from ops.pilot import resume_example
+
+    prepare(api.db)
+    with api.db.pool.connection() as conn:
+        conn.execute("UPDATE reconciliation SET day=current_date-4 WHERE day=current_date-1")
+    signed(
+        api,
+        OrderEvent(
+            "lab-yesterday",
+            "line-lab",
+            "B410-30-32",
+            "delivery",
+            datetime.now(UTC) - timedelta(days=1),
+        ),
+    ).raise_for_status()
+    with api.db.transaction(WORKER) as tx:
+        tx.events.reconcile_daily()
+        assert not tx.events.current()
+    resume_example(api.db)
+    resume_example(api.db)
+    with api.db.transaction(WORKER) as tx:
+        assert tx.events.current()
+    with api.db.pool.connection() as conn:
+        row = conn.execute(
+            "SELECT delivered,expected FROM reconciliation WHERE day=current_date-1"
+        ).fetchone()
+        assert row == {"delivered": 1, "expected": 1}

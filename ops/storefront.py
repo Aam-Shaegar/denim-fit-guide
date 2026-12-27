@@ -82,13 +82,16 @@ def app():
         res = await site.state.client.request(
             req.method, target, headers=allowed, content=await req.body()
         )
-        return Response(
+        response = Response(
             res.content,
             res.status_code,
             headers={
                 n: v for n, v in res.headers.items() if n in ("content-type", "server-timing")
             },
         )
+        if req.method == "DELETE" and path == "profile" and res.status_code == 202:
+            response.delete_cookie("buyer", httponly=True, samesite="strict")
+        return response
 
     def sign(owner):
         return hmac.digest(key.encode(), owner.encode(), "sha256").hex()

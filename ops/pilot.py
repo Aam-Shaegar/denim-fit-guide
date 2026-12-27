@@ -7,6 +7,21 @@ from fit.repository.pg import Database
 from fit.service.ports import Actor
 
 
+def resume_example(db: Database):
+    with db.pool.connection() as conn:
+        days = conn.execute("""WITH missing AS (
+            SELECT greatest(max(day)+1,current_date-30) AS start_day FROM reconciliation
+            WHERE shop='sample' AND complete AND day<current_date
+        ) SELECT start_day+i AS day,
+        coalesce((SELECT sum(quantity) FROM order_event
+          WHERE shop='sample' AND kind='delivery' AND occurred_at::date=start_day+i),0) AS delivered
+        FROM missing CROSS JOIN LATERAL generate_series(0,current_date-1-start_day) i""").fetchall()
+    actor = Actor("sample", "lab", "example", "worker")
+    with db.transaction(actor) as tx:
+        for day in days:
+            tx.events.reconcile(day["day"].isoformat(), day["delivered"], True)
+
+
 def prepare(db: Database):
     now = datetime.now(UTC)
     day = now - timedelta(days=45)

@@ -175,6 +175,9 @@ byId("add").onclick = async () => {
   }
 };
 const host = byId("fit");
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});
 let destroy: undefined | (() => void);
 
 async function start() {

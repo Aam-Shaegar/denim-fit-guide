@@ -18,18 +18,26 @@ let generation = 0;
 async function start(role: string) {
   const run = ++generation;
   dispose?.();
+  dispose = undefined;
   if (client) void client.close().catch(() => (menu.dataset.expired = "true"));
+  client = undefined;
   target.textContent = "Загружаем…";
   try {
     const res = await fetch(profile ? "/lab/session" : "/lab/staff/" + role, {
       method: "POST",
+      signal: AbortSignal.timeout(4500),
     });
     if (!res.ok) throw new Error("session");
     const session = await res.json();
-    if (run !== generation) return;
-    client = new DenimClient(session);
+    const active = new DenimClient(session);
+    if (run !== generation) {
+      await active.close();
+      return;
+    }
+    client = active;
     dispose = renderPortal(target, client);
   } catch {
+    if (run !== generation) return;
     target.textContent = "Не удалось открыть сессию. ";
     const retry = document.createElement("button");
     retry.textContent = "Повторить";
@@ -37,6 +45,20 @@ async function start(role: string) {
     target.append(retry);
   }
 }
+window.addEventListener("pagehide", () => {
+  generation++;
+  if (client)
+    void fetch("/v1/session", {
+      method: "DELETE",
+      keepalive: true,
+      headers: { Authorization: "Bearer " + client.session.access_token },
+    }).catch(() => {
+      menu.dataset.expired = "true";
+    });
+});
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});
 if (!profile) {
   const label = document.createElement("label");
   label.textContent = "Роль на локальном стенде";

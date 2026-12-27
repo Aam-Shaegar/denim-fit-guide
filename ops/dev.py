@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import secrets
 import shutil
 import signal
@@ -18,7 +19,7 @@ from fit.service.catalog import CatalogWorker
 from fit.service.ports import Actor
 from ops.example import sample
 from ops.migrate import migrate
-from ops.pilot import prepare
+from ops.pilot import prepare, resume_example
 
 
 def setup(state: Path, origin: str):
@@ -67,6 +68,7 @@ def setup(state: Path, origin: str):
             )
 
         prepare(database)
+        resume_example(database)
 
 
 def executable(name):
@@ -129,7 +131,10 @@ def launch():
         raise ValueError("unset TF_BUCKET and DATABASE_URL_FILE for the local storefront")
     if not Path("dist/index.html").exists():
         raise SystemExit("npm ci && npm run build")
-    state = Path(".state/lab").resolve()
+    label = os.getenv("TF_LAB_NAME", "lab")
+    if not re.fullmatch(r"[a-z0-9_-]{1,48}", label):
+        raise ValueError("local lab name")
+    state = (Path(".state") / label).resolve()
     state.mkdir(parents=True, mode=0o700, exist_ok=True)
     shop_port = int(os.getenv("TF_PORT", "8741"))
     api_port = int(os.getenv("TF_API_PORT", "8742"))

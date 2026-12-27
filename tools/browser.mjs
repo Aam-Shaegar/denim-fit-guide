@@ -264,6 +264,7 @@ try {
     /d_[a-f0-9]+/,
   )[0];
   await button("Выбрать W30/L32").click();
+  await text("Выбран W30/L32.").waitFor();
   await button("Добавить в корзину").click();
   await text("W30/L32 в корзине.").waitFor();
   await button("Корзина 2").click();
@@ -330,11 +331,103 @@ try {
   await button("Удалить профиль и историю").click();
   await button("Подтвердить удаление").click();
   await text("Профиль закрыт, очистка началась.").waitFor();
+  await page.reload();
+  await text("Эталоны · 0").waitFor();
+  assert.equal(
+    await page.getByLabel("Сохранять мерки в профиле").isChecked(),
+    false,
+  );
   console.log(
     "TF-07 owner add/edit/reuse/delete, support projection, manager task, technologist, admin",
   );
   assert.deepEqual(faults, []);
   await reset();
+  if (process.env.TF_PILOT === "1") {
+    await page.goto(origin + "/portal.html");
+    await switchRole("admin");
+    await page.getByText("Спланировать сравнение", { exact: true }).click();
+    for (const [name, value] of Object.entries({
+      code: "lab-" + Date.now(),
+      sd: "300",
+      effect: "40",
+      guard: "1",
+      cost: "0.25",
+    }))
+      await page.locator('input[name="' + name + '"]').fill(value);
+    page.once("dialog", (d) => d.accept());
+    await button("Начать набор").click();
+    await text("Эксперимент начат.").waitFor();
+    await page.getByText(/план 883 посетителей/).waitFor();
+    await shot("pilot");
+    const arms = new Set();
+    let assigned = 0;
+    try {
+      for (; assigned < 32 && arms.size < 2; assigned++) {
+        const visitor = await browser.newContext({ locale: "ru-RU" });
+        try {
+          const sample = await visitor.newPage();
+          sample.on("pageerror", (err) => faults.push(err.message));
+          sample.setDefaultTimeout(6000);
+          const observe = async () => {
+            const visit = sample.waitForResponse("**/v1/visits");
+            await sample.goto(origin);
+            return (await visit).json();
+          };
+          const first = await observe();
+          assert.ok(first.visit_id);
+          assert.deepEqual(await observe(), first);
+          if (!arms.has(first.enabled)) {
+            if (first.enabled) {
+              const opened = sample.waitForResponse("**/v1/visits/open");
+              await sample.getByLabel("Пояс, сантиметры").focus();
+              assert.equal((await opened).status(), 204);
+            } else {
+              await sample
+                .locator("#fit[hidden]")
+                .waitFor({ state: "attached" });
+              await sample
+                .getByRole("button", { name: "W29/L32", exact: true })
+                .click();
+              await sample
+                .getByRole("button", { name: "Добавить в корзину" })
+                .click();
+              await sample
+                .getByText("W29/L32 в корзине.", { exact: true })
+                .waitFor();
+            }
+          }
+          arms.add(first.enabled);
+        } finally {
+          await visitor.close();
+        }
+      }
+      assert.equal(arms.size, 2);
+    } finally {
+      page.once("dialog", (d) => d.accept());
+      await button("Завершить набор").click();
+      await text("Набор завершён.").waitFor();
+    }
+    const report = page.waitForResponse("**/v1/analytics");
+    await switchRole("analyst");
+    const { experiment } = await (await report).json();
+    assert.equal(experiment.state, "closed");
+    assert.equal(experiment.arms.widget.opened, 1);
+    assert.equal(
+      experiment.arms.widget.visitors + experiment.arms.control.visitors,
+      assigned,
+    );
+    assert.equal(experiment.eligible_for_review, false);
+    await text("Масштабирование отложено").waitFor();
+    await shot("pilot-stop");
+    assert.deepEqual(faults, []);
+    console.log(
+      "Pilot UI start and stop, persistent assignment in both arms,",
+      assigned,
+      "unique visitors across",
+      assigned * 2,
+      "page views",
+    );
+  }
 } finally {
   await browser.close();
 }
