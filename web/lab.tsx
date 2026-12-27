@@ -1,5 +1,6 @@
 import { DenimClient } from "./sdk.js";
 import { renderPortal } from "./portal.js";
+import { finishSession } from "./session.js";
 
 const target = document.getElementById("portal")!;
 const profile = new URLSearchParams(location.search).get("view") === "profile";
@@ -19,7 +20,7 @@ async function start(role: string) {
   const run = ++generation;
   dispose?.();
   dispose = undefined;
-  if (client) void client.close().catch(() => (menu.dataset.expired = "true"));
+  if (client) void finishSession(client.session);
   client = undefined;
   target.textContent = "Загружаем…";
   try {
@@ -47,14 +48,8 @@ async function start(role: string) {
 }
 window.addEventListener("pagehide", () => {
   generation++;
-  if (client)
-    void fetch("/v1/session", {
-      method: "DELETE",
-      keepalive: true,
-      headers: { Authorization: "Bearer " + client.session.access_token },
-    }).catch(() => {
-      menu.dataset.expired = "true";
-    });
+  dispose?.();
+  if (client) void finishSession(client.session);
 });
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();

@@ -803,6 +803,35 @@ function Administration({ client, run, data }: { data: Settings } & Panel) {
   );
 }
 
+const explanations: Record<string, string> = {
+  compare: "Сравнение размеров",
+  recommend: "Предложен один размер",
+  need_input: "Нужна дополнительная мерка",
+  abstain: "Переход к размерной сетке",
+  measurements: "По меркам изделия",
+  model: "Оценка модели",
+  low_confidence: "Для выбора размера недостаточно уверенности",
+  no_verified_grid: "Нет проверенных вариантов",
+  within_tolerance: "Различия в пределах допуска",
+  different_cut: "Разный крой",
+  timeout: "Истекло время ожидания модели",
+  invalid_batch: "Неполный или некорректный ответ модели",
+  model_offline: "Модель недоступна",
+  grid_limit: "Слишком много вариантов для модели",
+  incompatible: "Версии модели и сервиса несовместимы",
+};
+
+function diagnosticValue(field: string, value: string | null) {
+  if (!value) return "—";
+  if (field === "created_at") return new Date(value).toLocaleString("ru-RU");
+  if (
+    ["method", "status", "reason", "fallback"].includes(field) &&
+    Object.hasOwn(explanations, value)
+  )
+    return explanations[value] + " (" + value + ")";
+  return value;
+}
+
 function Lookup({ client, run }: Panel) {
   const [result, setResult] = useState<Models["Diagnostic"]>();
   return (
@@ -825,7 +854,13 @@ function Lookup({ client, run }: Panel) {
         >
           <label>
             Номер рекомендации
-            <input name="id" placeholder="d_…" required />
+            <input
+              name="id"
+              placeholder="d_…"
+              required
+              maxLength={80}
+              onChange={() => setResult(undefined)}
+            />
           </label>
           <button className="solid">Найти решение</button>
         </form>
@@ -833,6 +868,7 @@ function Lookup({ client, run }: Panel) {
           <dl>
             {Object.entries({
               decision_id: "Решение",
+              created_at: "Время решения",
               catalog_version: "Сетка",
               policy_version: "Правило",
               model_version: "Модель",
@@ -843,7 +879,12 @@ function Lookup({ client, run }: Panel) {
             }).map(([field, title]) => (
               <div className="entry" key={field}>
                 <dt>{title}</dt>
-                <dd>{result[field as keyof Models["Diagnostic"]] || "—"}</dd>
+                <dd>
+                  {diagnosticValue(
+                    field,
+                    result[field as keyof Models["Diagnostic"]],
+                  )}
+                </dd>
               </div>
             ))}
           </dl>
@@ -994,11 +1035,13 @@ function Workspace({ client }: { client: DenimClient }) {
   else content = <p>Раздел недоступен для этой роли.</p>;
   return (
     <>
-      <div className="toolbar">
-        <button onClick={() => run(reload)} disabled={busy}>
-          Обновить
-        </button>
-      </div>
+      {source[role] && (
+        <div className="toolbar">
+          <button onClick={() => run(reload)} disabled={busy}>
+            Обновить
+          </button>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       {note && (
         <p className="note" role="status">

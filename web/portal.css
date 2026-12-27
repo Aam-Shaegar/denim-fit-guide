@@ -137,6 +137,9 @@
 #lab-controls:not(:empty) {
   float: left;
 }
+#lab-controls + #portal > :is(fieldset, p) {
+  clear: both;
+}
 #lab-controls label {
   display: flex;
   gap: 12px;

@@ -1,5 +1,6 @@
 import type { components } from "./api.js";
 import type { Shop, Session } from "./sdk";
+import { finishSession } from "./session.js";
 
 type Models = components["schemas"];
 const manualSelection = new EventTarget();
@@ -37,6 +38,9 @@ async function submitFit(
 form.onsubmit = async (e) => {
   e.preventDefault();
   if (!pending) return;
+  const submit = form.querySelector("button")!;
+  if (submit.disabled) return;
+  submit.disabled = true;
   const data = new FormData(form);
   const exchange = data.has("exchange");
   const feedback = Object.fromEntries(
@@ -53,9 +57,59 @@ form.onsubmit = async (e) => {
     save();
   } catch {
     receipt.textContent = "Не удалось записать оценку. Повторите отправку.";
+  } finally {
+    submit.disabled = false;
   }
 };
-let cart: Line[] = JSON.parse(localStorage.getItem("denim-cart") ?? "[]");
+const cartNotice = byId("cart-notice");
+function warnCart(message: string) {
+  cartNotice.textContent = message;
+  cartNotice.hidden = false;
+}
+function memoryOnly() {
+  warnCart(
+    "Браузер ограничил хранение. Корзина доступна только до закрытия страницы.",
+  );
+}
+function validLine(value: unknown): value is Line {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("sku" in value) ||
+    typeof value.sku !== "string" ||
+    !Object.hasOwn(names, value.sku)
+  )
+    return false;
+  for (const [key, field] of Object.entries(value)) {
+    if (
+      !["sku", "decision", "visit"].includes(key) ||
+      typeof field !== "string" ||
+      !/^[a-zA-Z0-9._-]{1,80}$/.test(field)
+    )
+      return false;
+  }
+  return true;
+}
+function restoreCart(): Line[] {
+  let saved: string | null;
+  try {
+    saved = localStorage.getItem("denim-cart");
+  } catch {
+    memoryOnly();
+    return [];
+  }
+  if (saved === null) return [];
+  try {
+    const lines: unknown = JSON.parse(saved);
+    if (!Array.isArray(lines) || !lines.every(validLine))
+      throw new Error("cart");
+    return lines;
+  } catch {
+    warnCart("Не удалось прочитать прежнюю корзину. Соберите её заново.");
+    return [];
+  }
+}
+let cart: Line[] = restoreCart();
 let selected: Line | undefined;
 let visit: string | undefined;
 const status = byId("selection");
@@ -63,8 +117,14 @@ const lab = byId("lab-status");
 function announce(text: string) {
   status.textContent = text;
 }
-function save() {
-  localStorage.setItem("denim-cart", JSON.stringify(cart));
+function save(persist = true) {
+  if (persist) {
+    try {
+      localStorage.setItem("denim-cart", JSON.stringify(cart));
+    } catch {
+      memoryOnly();
+    }
+  }
   byId("count").textContent = String(cart.length);
   const target = byId("items");
   target.replaceChildren();
@@ -136,7 +196,7 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-view]"))
   btn.onclick = () => highlight(btn.dataset.view!);
 byId("cart").onclick = () => byId<HTMLDialogElement>("bag").showModal();
 byId("open-table").onclick = () => byId<HTMLDialogElement>("table").showModal();
-save();
+save(false);
 
 async function merchant<T>(path: string, method = "GET"): Promise<T> {
   const res = await fetch("/lab/" + path, {
@@ -178,29 +238,31 @@ const host = byId("fit");
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
-let destroy: undefined | (() => void);
-
 async function start() {
   const state = await merchant<{ tie: boolean; available: boolean }>("state");
   byId("w29").textContent = state.tie ? "39,3" : "37,5";
-  if (state.available && localStorage.getItem("denim-watch")) {
-    announce("W30/L32 снова в наличии.");
-    localStorage.removeItem("denim-watch");
+  try {
+    if (
+      state.available &&
+      localStorage.getItem("denim-watch") === "B410-30-32"
+    ) {
+      announce("W30/L32 снова в наличии.");
+      localStorage.removeItem("denim-watch");
+    }
+  } catch {
+    memoryOnly();
   }
   if (disabled) {
     lab.textContent = "Подбор отключён. Размеры и корзина работают отдельно.";
     return;
   }
   const session = await merchant<Session>("session", "POST");
+  let destroy: undefined | (() => void);
   window.addEventListener(
     "pagehide",
-    (e) => {
-      if (!e.persisted)
-        void fetch("/v1/session", {
-          method: "DELETE",
-          keepalive: true,
-          headers: { Authorization: "Bearer " + session.access_token },
-        }).catch(() => undefined);
+    () => {
+      destroy?.();
+      void finishSession(session);
     },
     { once: true },
   );
@@ -264,7 +326,6 @@ async function start() {
   } catch {
     lab.textContent = "Эталоны профиля недоступны. Подбор по меркам работает.";
   }
-  destroy?.();
   destroy = mount(host, {
     style: "B-410-blue",
     session,

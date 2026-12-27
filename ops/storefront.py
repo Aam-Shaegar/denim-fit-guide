@@ -159,7 +159,7 @@ def app():
                 order_id=payload.line,
                 style_id="B-410-blue",
                 sku=sku,
-                decision_id=payload.decision,
+                decision_id=None if child else payload.decision,
                 visit_id=payload.visit,
                 exchange_parent_id=payload.line if child else None,
                 reason="size" if child else None,

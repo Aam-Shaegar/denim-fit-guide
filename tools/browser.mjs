@@ -49,6 +49,47 @@ try {
     );
   }
   await reset();
+  for (const reason of ["blocked", "damaged"]) {
+    const isolated = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    isolated.setDefaultTimeout(5000);
+    const errors = [];
+    isolated.on("pageerror", (error) => errors.push(error.name));
+    try {
+      await isolated.addInitScript((action) => {
+        if (action === "blocked") {
+          Object.defineProperty(window, "localStorage", {
+            get() {
+              throw new DOMException("unavailable", "SecurityError");
+            },
+          });
+        } else {
+          localStorage.setItem("denim-cart", "{");
+        }
+      }, reason);
+      await isolated.goto(origin);
+      await isolated.waitForLoadState("load");
+      assert.deepEqual(errors, []);
+      await isolated.locator("#fit h2").waitFor();
+      await isolated.locator('[data-sku="B410-29-32"]').click();
+      await isolated.locator("#add").click();
+      await isolated.getByText("W29/L32 в корзине.", { exact: true }).waitFor();
+      await isolated.locator("#cart").click();
+      assert.equal(await isolated.locator("#count").textContent(), "1");
+      assert.match(await isolated.locator("#items").innerText(), /W29\/L32/);
+      assert.match(
+        await isolated.locator("#cart-notice").innerText(),
+        reason === "blocked" ? /только до закрытия страницы/ : /прочитать/,
+      );
+      assert.deepEqual(errors, []);
+    } finally {
+      await isolated.close();
+    }
+  }
+  console.log(
+    "TF-05 manual selection and widget with unavailable or damaged storage",
+  );
   await page.goto(origin);
   await page.locator("#fit h2").waitFor();
   await shot("store");
@@ -285,11 +326,25 @@ try {
   await switchRole("support");
   await page.getByLabel("Номер рекомендации").fill(decision);
   await button("Найти решение").click();
-  await text("measurements").first().waitFor();
+  await text("По меркам изделия (measurements)").first().waitFor();
+  await text("Сравнение размеров (compare)").waitFor();
+  const chooser = await page.locator("#lab-controls").boundingBox();
+  const heading = await page
+    .getByRole("heading", { name: "Диагностика" })
+    .boundingBox();
+  assert.ok(heading.y > chooser.y + chooser.height);
+  assert.ok(Math.abs(heading.x - chooser.x) < 2);
   assert.doesNotMatch(
     await page.locator("dl").innerText(),
     /39 см|waist|inseam|delta/,
   );
+  await shot("support");
+  await accessibility();
+  await page.getByLabel("Номер рекомендации").fill("d_missing");
+  assert.equal(await page.locator("dl").count(), 0);
+  await button("Найти решение").click();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await page.locator("dl").count(), 0);
   await switchRole("analyst");
   await text("Маржа на посетителя").waitFor();
   await text("120 ₽").waitFor();
