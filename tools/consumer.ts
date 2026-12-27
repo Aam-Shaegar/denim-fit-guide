@@ -1,6 +1,6 @@
-import { DenimClient, type Session, type Shop } from "../dist/client/sdk.js";
-import { mount } from "../dist/client/widget.js";
-import { renderPortal } from "../dist/client/portal.js";
+import { DenimClient, type Session, type Shop } from "denim-fit-guide-client";
+import { mount } from "denim-fit-guide-client/widget";
+import { renderPortal } from "denim-fit-guide-client/portal";
 
 export function connect(
   target: HTMLElement,

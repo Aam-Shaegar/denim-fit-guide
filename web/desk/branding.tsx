@@ -12,7 +12,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { surface, Widget } from "../widget.js";
+import { surface, Widget } from "../comparison.js";
 import type { Shop } from "../sdk.js";
 import type { Theme } from "../brand.js";
 import {

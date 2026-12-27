@@ -9,7 +9,7 @@
   "scripts": {
     "generate": "node tools/types.mjs",
     "build": "tsc --declaration --emitDeclarationOnly --noEmit false --outDir dist/types && node tools/build.mjs",
-    "check": "node tools/types.mjs --check && node tools/syntax.mjs && prettier --check web tools/*.mjs tools/consumer.ts && npm run build && tsc --strict --noEmit --target es2022 --module nodenext --skipLibCheck false tools/consumer.ts",
+    "check": "node tools/types.mjs --check && node tools/syntax.mjs && prettier --check web tools/*.mjs tools/consumer.ts && npm run build && node tools/consumer.mjs",
     "e2e": "node tools/browser.mjs"
   },
   "dependencies": {

@@ -24,7 +24,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { HealthPanel, Workspace } from "../portal.js";
+import { HealthPanel, Workspace } from "../workspace.js";
 import { Comparison, Pilot, type Economics } from "../analytics.js";
 import { ApiError, type DenimClient } from "../sdk.js";
 import { Journal, Preferences, Team } from "./settings.js";

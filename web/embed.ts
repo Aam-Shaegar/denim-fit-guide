@@ -1,6 +1,7 @@
 import type { components } from "./api.js";
 import type { FitClient, Result } from "./sdk.js";
-import { mount, SelectionError } from "./widget.js";
+import { SelectionError } from "./comparison.js";
+import { mount } from "./widget.js";
 
 type Card = components["schemas"]["CardSession"];
 const script = document.currentScript as HTMLScriptElement | null;
