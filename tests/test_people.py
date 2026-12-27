@@ -140,3 +140,53 @@ def test_strict_host_and_code(api):
         c.put("/v1/admin/domains", headers=admin, json=payload).raise_for_status()
     payload = {"owner": "v1", "origin": ORIGIN, "code": "٠١٢٣٤٥"}
     assert c.post("/v1/staff/sessions", headers=api.merchant, json=payload).status_code == 422
+
+
+def test_technologist_paging_and_exact_history(api, files):
+    from fit.service.cases import ImportCatalog
+    from fit.service.catalog import CatalogWorker
+    from ops.example import sample
+
+    url = "/v1/quality"
+    tech = token(api, "technologist")
+    header, row, *_ = sample().decode().splitlines()
+    data = [
+        header,
+        *[
+            row.replace("B410-29-32", f"sku-{i:03d}").replace("B04", f"lot-{i:03d}")
+            for i in range(140)
+        ],
+        *sample().decode().splitlines()[1:],
+    ]
+    ImportCatalog(api.db.transaction, files).execute(SYSTEM, "\n".join(data).encode())
+    assert CatalogWorker(api.db.transaction, files).run(WORKER)
+    with api.db.pool.connection() as conn:
+        conn.execute("""INSERT INTO issue(shop,batch,problem)
+          SELECT 'sample','lot-'||lpad(i::text,3,'0'),'returns' FROM generate_series(0,151) i""")
+        conn.execute("""INSERT INTO job(shop,kind,dedup,object_key,state,result)
+          SELECT 'sample','import','archived-'||i,'','done','obsolete' FROM generate_series(1,10) i""")
+
+    def get(**params):
+        return api.client.get(url, headers=tech, params=params).raise_for_status().json()
+
+    first = get()
+    assert len(first["issues"]) == 20 and first["more_issues"] and first["more_jobs"]
+    assert len(first["measurements"]) == 100 and first["more_items"]
+    last = get(issue_page=8, item_page=6, job_page=2)
+    assert len(last["issues"]) == 12 and not last["more_issues"]
+    assert len(last["jobs"]) == 2 and not last["more_jobs"]
+    assert len(last["measurements"]) == 84 and not last["more_items"]
+    assert last["issues"][-1]["batch"] == "lot-000"
+    current = get(batch="lot-130")
+    assert len(current["issues"]) == 1 and len(current["measurements"]) == 4
+    old = get(batch="B04", sku="B410-30-32")
+    assert [(r["version"], r["active"]) for r in old["measurements"]] == [("c18", True)] * 4 + [
+        ("c17", False)
+    ] * 4
+    assert not get(batch="other")["measurements"]
+    assert api.client.get(url + "?issue_page=0", headers=tech).status_code == 422
+    assert api.client.get(url + "?item_page=1000001", headers=tech).status_code == 422
+    assert api.client.get(url + "?batch=%00", headers=tech).status_code == 422
+    assert not api.client.get(
+        url + "?batch=B04", headers=token(api, "technologist", shop="alt")
+    ).json()["measurements"]

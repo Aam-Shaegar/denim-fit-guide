@@ -729,6 +729,7 @@ export interface components {
       status: "need_input";
       unknown: string[];
     };
+    PageNumber: number;
     Permission: {
       consent_at: string;
       deleted_at: null;
@@ -760,6 +761,9 @@ export interface components {
       issues: components["schemas"]["Issue"][];
       jobs: components["schemas"]["ImportState"][];
       measurements: components["schemas"]["Reading"][];
+      more_issues?: boolean;
+      more_items?: boolean;
+      more_jobs?: boolean;
     };
     Queue: {
       failed: number;
@@ -2408,7 +2412,13 @@ export interface operations {
   };
   tasks_v1_quality_get: {
     parameters: {
-      query?: never;
+      query?: {
+        batch?: string | null;
+        sku?: components["schemas"]["Identifier"] | null;
+        issue_page?: components["schemas"]["PageNumber"];
+        item_page?: components["schemas"]["PageNumber"];
+        job_page?: components["schemas"]["PageNumber"];
+      };
       header?: never;
       path?: never;
       cookie?: never;

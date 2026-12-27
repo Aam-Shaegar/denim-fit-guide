@@ -128,6 +128,9 @@ class Quality(BaseModel):
     issues: list[Issue]
     measurements: list[Reading]
     jobs: list[ImportState]
+    more_issues: bool = False
+    more_items: bool = False
+    more_jobs: bool = False
 
 
 class TaskNumber(BaseModel):

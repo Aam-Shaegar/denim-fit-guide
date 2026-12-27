@@ -1,13 +1,13 @@
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from fastapi import Body, Depends, FastAPI
+from fastapi import Body, Depends, FastAPI, Query
 from pydantic import Field, StrictBool, field_validator
 
 from fit.domain.fit import SizeError
 from fit.service.access import Access
 from fit.service.cases import ImportCatalog
-from fit.service.people import People
+from fit.service.people import People, QualityPage
 from fit.service.ports import Actor
 from fit.transport.schema import Identifier, Input, Reference, Session, SessionRequest
 from fit.transport.views import (
@@ -69,6 +69,17 @@ class Domain(Input):
 class Grant(Input):
     owner: Identifier
     role: Literal["admin", "technologist", "support", "manager", "analyst"] | None
+
+
+type PageNumber = Annotated[int, Field(ge=1, le=1_000_000)]
+
+
+class QueueRequest(Input):
+    batch: str | None = Field(None, min_length=1, max_length=100)
+    sku: Identifier | None = None
+    issue_page: PageNumber = 1
+    item_page: PageNumber = 1
+    job_page: PageNumber = 1
 
 
 class Task(Input):
@@ -148,8 +159,8 @@ def register_people(app: FastAPI, access: Access, visitor, merchant, imports: Im
         return people.settings(actor)
 
     @app.get("/v1/quality", response_model=Quality)
-    def tasks(actor: Logged):
-        return people.queue(actor)
+    def tasks(actor: Logged, filters: Annotated[QueueRequest, Query()]):
+        return people.queue(actor, QualityPage(**filters.model_dump()))
 
     @app.post("/v1/quality/imports", status_code=202, response_model=Upload)
     def quality_import(

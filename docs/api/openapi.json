@@ -1569,6 +1569,11 @@
         "title": "NeedInput",
         "type": "object"
       },
+      "PageNumber": {
+        "maximum": 1000000.0,
+        "minimum": 1.0,
+        "type": "integer"
+      },
       "Permission": {
         "properties": {
           "consent_at": {
@@ -1737,6 +1742,21 @@
             },
             "title": "Measurements",
             "type": "array"
+          },
+          "more_issues": {
+            "default": false,
+            "title": "More Issues",
+            "type": "boolean"
+          },
+          "more_items": {
+            "default": false,
+            "title": "More Items",
+            "type": "boolean"
+          },
+          "more_jobs": {
+            "default": false,
+            "title": "More Jobs",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4669,6 +4689,69 @@
     "/v1/quality": {
       "get": {
         "operationId": "tasks_v1_quality_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "batch",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sku",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sku"
+            }
+          },
+          {
+            "in": "query",
+            "name": "issue_page",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PageNumber",
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "item_page",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PageNumber",
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "job_page",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PageNumber",
+              "default": 1
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

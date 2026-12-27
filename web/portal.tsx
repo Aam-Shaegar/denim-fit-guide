@@ -1,4 +1,4 @@
-import type { components } from "./api.js";
+import type { components, operations } from "./api.js";
 import { useState, useEffect, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError, type DenimClient } from "./sdk.js";
@@ -15,6 +15,9 @@ type Models = components["schemas"];
 type Pair = Models["SavedPair"];
 type Profile = Models["Profile"];
 type Quality = Models["Quality"];
+type Filters = NonNullable<
+  operations["tasks_v1_quality_get"]["parameters"]["query"]
+>;
 type Health = Models["Health"];
 type Settings = Models["Settings"] & { economics?: Economics; health?: Health };
 type Run = (operation: () => Promise<unknown>, note?: string) => Promise<void>;
@@ -267,12 +270,63 @@ function Items({ client, run, data }: { data: Profile } & Panel) {
   );
 }
 
-function QualityPanel({ client, run, data }: { data: Quality } & Panel) {
+function QualityPanel({
+  client,
+  run,
+  data,
+  filters,
+  navigate,
+}: {
+  data: Quality;
+  filters: Filters;
+  navigate: (next: Filters) => void;
+} & Panel) {
   const [batch, setBatch] = useState("");
   const batches = [...new Set(data.measurements.map((x) => x.batch))];
-  const scope = batch || batches[0];
+  const scope = batches.includes(batch) ? batch : batches[0];
   const rows = data.measurements.filter((x) => x.batch === scope);
   const current = rows.find((x) => x.active);
+  const [filename, setFilename] = useState("");
+  const grouped = new Map<string, Quality["measurements"]>();
+  const activeByZone = new Map<string, Quality["measurements"][number]>();
+  for (const row of rows) {
+    const key = row.version + ":" + row.sku;
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key)!.push(row);
+    if (row.active) activeByZone.set(row.sku + ":" + row.zone, row);
+  }
+  function difference(value: Quality["measurements"][number]) {
+    if (value.active) return "база";
+    const active = activeByZone.get(value.sku + ":" + value.zone);
+    if (!active || active.method !== value.method) return "нет пары";
+    const delta = value.mm - active.mm;
+    return delta > 0 ? "+" + delta : String(delta);
+  }
+  function pages(
+    key: "issue_page" | "item_page" | "job_page",
+    caption: string,
+    more?: boolean,
+  ) {
+    const page = filters[key] ?? 1;
+    if (page === 1 && !more) return null;
+    return (
+      <nav className="entry" aria-label={caption}>
+        <button
+          disabled={page <= 1}
+          onClick={() => navigate({ ...filters, [key]: page - 1 })}
+        >
+          Назад
+        </button>
+        <span aria-live="polite">Страница {page}</span>
+        <button
+          disabled={!more}
+          onClick={() => navigate({ ...filters, [key]: page + 1 })}
+        >
+          Дальше
+        </button>
+      </nav>
+    );
+  }
   async function upload(e: FormEvent<HTMLFormElement>) {
     const file = form(e).get("file") as File;
     await run(async () => {
@@ -292,14 +346,48 @@ function QualityPanel({ client, run, data }: { data: Quality } & Panel) {
     <>
       <h1>Контроль замеров</h1>
       <p>Проверьте партию, сравните сетки и подтвердите повторный обмер.</p>
+      <form
+        className="quality-filter"
+        key={JSON.stringify([filters.batch, filters.sku])}
+        onSubmit={(e) => {
+          const v = form(e);
+          navigate({
+            batch: String(v.get("batch")).trim() || undefined,
+            sku: String(v.get("sku")).trim() || undefined,
+          });
+        }}
+      >
+        <label>
+          Код партии
+          <input
+            name="batch"
+            maxLength={100}
+            defaultValue={filters.batch ?? ""}
+            placeholder="B04"
+          />
+        </label>
+        <label>
+          SKU для сравнения сеток
+          <input
+            name="sku"
+            maxLength={80}
+            defaultValue={filters.sku ?? ""}
+            placeholder="B410-30-32"
+          />
+        </label>
+        <button className="solid">Найти</button>
+        <button type="reset" onClick={() => navigate({})}>
+          Все партии
+        </button>
+      </form>
       <div className="columns">
         <section>
           <h2>
-            Открытые задания ·{" "}
+            Открыто на странице ·{" "}
             {data.issues.filter((i) => !i.resolved_at).length}
           </h2>
           {!data.issues.some((i) => !i.resolved_at) && (
-            <p>Сейчас нет открытых заданий.</p>
+            <p>На этой странице нет открытых заданий.</p>
           )}
           {data.issues
             .filter((i) => !i.resolved_at)
@@ -310,6 +398,11 @@ function QualityPanel({ client, run, data }: { data: Quality } & Panel) {
                   {i.row_number ? "· строка " + i.row_number : ""}
                 </b>
                 <p>{labels[i.problem] ?? i.problem}</p>
+                {i.batch && i.batch !== scope && (
+                  <button onClick={() => navigate({ batch: i.batch })}>
+                    Открыть партию {i.batch}
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     if (window.confirm("Контрольный обмер выполнен?"))
@@ -340,87 +433,134 @@ function QualityPanel({ client, run, data }: { data: Quality } & Panel) {
                 </p>
               ))}
           </details>
+          {pages("issue_page", "Страницы заданий", data.more_issues)}
         </section>
         <section>
           <h2>Новая сетка</h2>
           <form onSubmit={upload}>
-            <label>
+            <label className="upload-field">
               Полный каталог CSV
-              <input type="file" accept=".csv,text/csv" name="file" required />
+              <span aria-hidden="true">{filename || "Выбрать файл…"}</span>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                name="file"
+                required
+                onChange={(e) => setFilename(e.target.files?.[0]?.name ?? "")}
+              />
             </label>
             <button className="solid">Загрузить каталог</button>
           </form>
-          {data.jobs.slice(0, 3).map((j) => (
+          {data.jobs.map((j) => (
             <p key={j.id}>
               Загрузка № {j.id} · {labels[j.state]} {j.result}
             </p>
           ))}
+          {pages("job_page", "Страницы загрузок", data.more_jobs)}
         </section>
       </div>
       <section>
         <h2>Карточка партии</h2>
-        <div className="entry">
-          <label>
-            Партия
-            <select
-              aria-label="Партия"
-              value={scope}
-              onChange={(e) => setBatch(e.target.value)}
-            >
-              {batches.map((b) => (
-                <option key={b}>{b}</option>
-              ))}
-            </select>
-          </label>
-          {current && (
-            <button
-              onClick={() =>
-                run(
-                  () =>
-                    client.send("/v1/quality/quarantine", "PUT", {
-                      batch: scope,
-                      active: !current.blocked,
-                    }),
-                  "Статус партии изменён.",
-                )
-              }
-            >
-              {current.blocked ? "Вернуть в подбор" : "Исключить из подбора"}
-            </button>
-          )}
-        </div>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                {[
-                  "Сетка",
-                  "Размер",
-                  "Зона",
-                  "Мерка, мм",
-                  "Допуск, мм",
-                  "Источник",
-                ].map((col) => (
-                  <th key={col}>{col}</th>
+        {!rows.length && (
+          <p role="status">
+            Замеров по этому запросу нет. Проверьте код или загрузите сетку.
+          </p>
+        )}
+        {rows.length > 0 && (
+          <div className="entry">
+            <label>
+              Партия
+              <select
+                aria-label="Партия"
+                value={scope}
+                onChange={(e) => setBatch(e.target.value)}
+              >
+                {batches.map((b) => (
+                  <option key={b}>{b}</option>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.version + r.sku + r.zone}>
-                  <td>
-                    {r.version} {r.active ? "· действует" : ""}
-                  </td>
-                  <td>{r.size}</td>
-                  <td>{labels[r.zone]}</td>
-                  <td>{r.mm}</td>
-                  <td>±{r.tolerance}</td>
-                  <td>{r.source}</td>
+              </select>
+            </label>
+            {current && (
+              <button
+                onClick={() =>
+                  run(
+                    () =>
+                      client.send("/v1/quality/quarantine", "PUT", {
+                        batch: scope,
+                        active: !current.blocked,
+                      }),
+                    "Статус партии изменён.",
+                  )
+                }
+              >
+                {current.blocked ? "Вернуть в подбор" : "Исключить из подбора"}
+              </button>
+            )}
+          </div>
+        )}
+        {rows.length > 0 && (
+          <div className="scroll">
+            <table className="readings">
+              <thead>
+                <tr>
+                  {[
+                    "Сетка",
+                    "SKU",
+                    "Размер",
+                    "Зона",
+                    "Мерка, мм",
+                    "К действующей, мм",
+                    "Допуск, мм",
+                    "Источник",
+                  ].map((col) => (
+                    <th key={col}>{col}</th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              {[...grouped].map(([key, zones]) => {
+                const r = zones[0];
+                return (
+                  <tbody key={key}>
+                    {zones.map((z, index) => (
+                      <tr key={z.zone}>
+                        {index === 0 && (
+                          <>
+                            <th rowSpan={zones.length} scope="rowgroup">
+                              {r.version} {r.active ? "· действует" : ""}
+                            </th>
+                            <td rowSpan={zones.length}>
+                              <button
+                                onClick={() =>
+                                  navigate({ batch: r.batch, sku: r.sku })
+                                }
+                              >
+                                {r.sku}
+                              </button>
+                            </td>
+                            <td rowSpan={zones.length}>{r.size}</td>
+                          </>
+                        )}
+                        <td>{labels[z.zone]}</td>
+                        <td>{z.mm}</td>
+                        <td>{difference(z)}</td>
+                        <td>±{z.tolerance}</td>
+                        <td>
+                          {z.source} ·{" "}
+                          {z.method === "flat_v1"
+                            ? "изделие"
+                            : z.method === "body"
+                              ? "тело"
+                              : "таблица"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                );
+              })}
+            </table>
+          </div>
+        )}
+        {pages("item_page", "Страницы вариантов", data.more_items)}
       </section>
     </>
   );
@@ -780,7 +920,8 @@ function Workspace({ client }: { client: DenimClient }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [closed, setClosed] = useState(false);
-  async function reload() {
+  const [filters, setFilters] = useState<Filters>({});
+  async function reload(next: Filters = filters) {
     if (role === "admin") {
       const current = await client.send<Settings>("/v1/admin");
       const [economics, health] = await Promise.allSettled([
@@ -793,6 +934,12 @@ function Workspace({ client }: { client: DenimClient }) {
           economics.status === "fulfilled" ? economics.value : undefined,
         health: health.status === "fulfilled" ? health.value : undefined,
       });
+    } else if (role === "technologist") {
+      const query = new URLSearchParams();
+      for (const [k, v] of Object.entries(next))
+        if (v != null) query.set(k, String(v));
+      setData(await client.send<Quality>("/v1/quality?" + query));
+      setFilters(next);
     } else if (source[role]) setData(await client.send("/v1/" + source[role]));
   }
   const run: Run = async (fn, msg) => {
@@ -829,7 +976,14 @@ function Workspace({ client }: { client: DenimClient }) {
   else if (role === "shopper")
     content = <Items {...panel} data={data as Profile} />;
   else if (role === "technologist")
-    content = <QualityPanel {...panel} data={data as Quality} />;
+    content = (
+      <QualityPanel
+        {...panel}
+        data={data as Quality}
+        filters={filters}
+        navigate={(next) => void run(() => reload(next))}
+      />
+    );
   else if (role === "admin")
     content = <Administration {...panel} data={data as Settings} />;
   else if (role === "support") content = <Lookup {...panel} />;

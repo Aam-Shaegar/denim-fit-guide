@@ -1,4 +1,5 @@
 from fit.domain.fit import Garment
+from fit.service.people import QualityPage
 from fit.service.ports import Actor, Conflict, Missing
 
 
@@ -194,27 +195,43 @@ class PgOperations:
             )
         self.audit("domain", origin + "=" + str(active))
 
-    def queue(self):
-        args = (self.shop,)
+    def queue(self, page: QualityPage):
+        args = (self.shop, page.batch, page.batch)
+        tasks, items, imports = 20, 25, 10
+        issues = self.db.execute(
+            """SELECT id,batch,row_number,problem,resolved_at,checked_version
+            FROM issue WHERE shop=%s AND (%s::text IS NULL OR batch=%s)
+            ORDER BY resolved_at DESC NULLS FIRST,id DESC LIMIT %s OFFSET %s""",
+            (*args, tasks + 1, tasks * (page.issue_page - 1)),
+        ).fetchall()
+        measurements = self.db.execute(
+            """WITH page AS (
+            SELECT v.shop,v.version,v.sku,v.style_id,v.size,v.batch,c.created_at FROM variant v
+            JOIN catalog c USING(shop,version)
+            WHERE v.shop=%s AND (%s::text IS NULL OR v.batch=%s) AND (%s::text IS NULL OR v.sku=%s)
+            ORDER BY c.created_at DESC,v.version,v.sku LIMIT %s OFFSET %s)
+            SELECT v.version,sku,style_id,size,batch,zone,mm,tolerance,method,source,
+            s.active_version=v.version AS active,q.since AS blocked
+            FROM page v JOIN measurement m USING(shop,version,sku)
+            JOIN shop s USING(shop) LEFT JOIN quarantine q USING(shop,batch)
+            ORDER BY v.created_at DESC,v.version,sku,zone""",
+            (*args, page.sku, page.sku, items + 1, items * (page.item_page - 1)),
+        )
+        groups = {}
+        for row in measurements:
+            groups.setdefault((row["version"], row["sku"]), []).append(row)
+        jobs = self.db.execute(
+            """SELECT id,state,result,attempts FROM job WHERE shop=%s AND kind='import'
+            ORDER BY id DESC LIMIT %s OFFSET %s""",
+            (self.shop, imports + 1, imports * (page.job_page - 1)),
+        ).fetchall()
         return {
-            "issues": self.db.execute(
-                """SELECT id,batch,row_number,problem,resolved_at,checked_version
-                FROM issue WHERE shop=%s ORDER BY resolved_at NULLS FIRST,id DESC LIMIT 150""",
-                args,
-            ).fetchall(),
-            "measurements": self.db.execute(
-                """SELECT v.version,sku,style_id,size,batch,zone,mm,tolerance,method,source,
-                s.active_version=v.version AS active,q.since AS blocked
-                FROM variant v JOIN measurement m USING(shop,version,sku)
-                JOIN shop s USING(shop) LEFT JOIN quarantine q USING(shop,batch)
-                JOIN catalog c ON v.shop=c.shop AND c.version=v.version
-                WHERE v.shop=%s ORDER BY c.created_at DESC,sku,zone LIMIT 500""",
-                args,
-            ).fetchall(),
-            "jobs": self.db.execute(
-                """SELECT id,state,result,attempts FROM job WHERE shop=%s AND kind='import' ORDER BY id DESC LIMIT 10""",
-                args,
-            ).fetchall(),
+            "issues": issues[:tasks],
+            "more_issues": len(issues) > tasks,
+            "measurements": [r for group in list(groups.values())[:items] for r in group],
+            "more_items": len(groups) > items,
+            "jobs": jobs[:imports],
+            "more_jobs": len(jobs) > imports,
         }
 
     def task(self, batch, problem):

@@ -14,7 +14,7 @@ from fit.service.analytics import Analytics
 from fit.service.cases import ImportCatalog, Recommend
 from fit.service.catalog import CatalogWorker
 from fit.service.monitoring import Monitoring
-from fit.service.people import People
+from fit.service.people import People, QualityPage
 from fit.service.ports import Actor, Forbidden
 from fit.settings import checked_url, database_url, shop_name
 from ops.example import sample
@@ -124,7 +124,7 @@ def test_runtime_roles(grid, files):
                     decision_id=info["decision_id"],
                 )
             )
-            assert len(unit.operations.queue()["measurements"]) == 12
+            assert len(unit.operations.queue(QualityPage())["measurements"]) == 12
             unit.operations.configure(1, True, True, 30)
         ImportCatalog(tx, files).execute(SYSTEM, sample("40"))
         People(tx).delete(actor)

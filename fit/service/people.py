@@ -28,6 +28,15 @@ class ProfileRepository(Protocol):
     def inputs(self) -> list[dict]: ...
 
 
+@dataclass(frozen=True)
+class QualityPage:
+    batch: str | None = None
+    sku: str | None = None
+    issue_page: int = 1
+    item_page: int = 1
+    job_page: int = 1
+
+
 class OperationsRepository(Protocol):
     def audit(self, action: str, target: str) -> None: ...
     def diagnostic(self, decision_id: str) -> dict: ...
@@ -35,7 +44,7 @@ class OperationsRepository(Protocol):
     def configure(self, revision: int, enabled: bool, integration: bool, days: int) -> None: ...
     def role(self, owner: str, role: str | None) -> None: ...
     def domain(self, origin: str, active: bool) -> None: ...
-    def queue(self) -> dict: ...
+    def queue(self, page: QualityPage) -> dict: ...
     def task(self, batch: str, problem: str) -> int: ...
     def inspect(self, identity: int, version: str) -> None: ...
     def isolate(self, batch: str, active: bool) -> None: ...
@@ -110,10 +119,10 @@ class People:
         with self.transactions(actor) as tx:
             tx.operations.domain(origin, active)
 
-    def queue(self, actor: Actor) -> dict:
+    def queue(self, actor: Actor, page: QualityPage = QualityPage()) -> dict:
         actor.allow("technologist")
-        with self.transactions(actor) as tx:
-            return tx.operations.queue()
+        with self.transactions(actor, consistent=True) as tx:
+            return tx.operations.queue(page)
 
     def task(self, actor: Actor, batch: str, problem: str) -> int:
         actor.allow("manager")
