@@ -3,12 +3,14 @@ from typing import Protocol
 from fit.domain.fit import Request
 from fit.service.access import Access
 from fit.service.cases import compare_only
+from fit.service.embed import require_card
 from fit.service.ports import Actor, Conflict, Unit
 
 
 class ShowcaseRepository(Protocol):
     def state(self, lock: bool = False) -> dict: ...
     def origins(self) -> list[str]: ...
+    def connections(self, style: str) -> dict[str, str]: ...
     def inventory(self) -> dict: ...
     def save(self, revision: int, draft: dict) -> None: ...
     def tested(self, revision: int, version: str, style: str, skus: list[str]) -> None: ...
@@ -57,6 +59,28 @@ class Showcase:
         actor.allow("admin")
         with self.access.transactions(actor, consistent=True) as tx:
             return self.summary(tx, actor)
+
+    def connections(self, actor: Actor, style: str):
+        actor.allow("admin")
+        with self.access.transactions(actor, consistent=True) as tx:
+            state = tx.showcase.state()
+            if not state["enabled"] or not state["visible"]:
+                raise Conflict("unpublished")
+            if tx.analysis.frozen():
+                raise Conflict("experiment")
+            require_card(tx, style)
+            office = self.access.shops[actor.shop].office_origin
+            observed = tx.showcase.connections(style)
+            return {
+                "revision": state["revision"],
+                "settings_revision": state["settings_revision"],
+                "catalog_version": state["catalog_version"],
+                "sites": {
+                    site: observed.get(site, "idle")
+                    for site in tx.showcase.origins()
+                    if site != office
+                },
+            }
 
     def save(self, actor: Actor, revision: int, draft: dict):
         actor.allow("admin")

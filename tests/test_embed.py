@@ -154,3 +154,61 @@ def test_catalog_rollback_does_not_restore_guests(api, studio, store, files):
         conn.execute("UPDATE shop SET enabled=true WHERE shop='sample'")
     assert store.post(COMPARE, headers=recent, json=query).status_code == 403
     guest(store)
+
+
+def test_connection_report_is_scoped_to_card_site_and_permission(api, studio, store):
+    path = SHOW + "/connections"
+    partner = "https://second.example"
+    assert studio.put("/v1/admin/domains", json={"origin": partner, "active": True}).is_success
+    for role in ("support", "analyst", "technologist", "manager", "shopper"):
+        assert api.client.get(path, params=STYLE, headers=token(api, role)).status_code == 403
+    assert studio.get(path, params={"style_id": "x y"}).status_code == 422
+    assert studio.get(path, params={"style_id": "unknown"}).json()["code"] == "grid"
+
+    def report(status, query=STYLE):
+        response = studio.get(path, params=query)
+        response.raise_for_status()
+        state = studio.get(SHOW).json()
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {
+            "sites": {ORIGIN: status, partner: "idle"},
+            "revision": state["revision"],
+            "settings_revision": state["settings_revision"],
+            "catalog_version": state["catalog_version"],
+        }
+
+    report("idle")
+    headers, body = guest(store)
+    assert store.get(path, params=STYLE, headers=headers).status_code == 403
+    report("opened")
+    assert store.post(COMPARE, json=body, headers=headers).is_success
+    other, _ = guest(store)
+    report("compared")
+    report("idle", {"style_id": "A-205"})
+    assert (
+        api.client.get(path, params=STYLE, headers=token(api, "admin", shop="alt")).status_code
+        == 409
+    )
+    with api.db.pool.connection() as conn:
+        conn.execute(
+            "UPDATE replay SET expires_at=now() WHERE session_id=%s", (body["session_id"],)
+        )
+    report("opened")
+    assert store.delete(END, headers=other).is_success
+    with api.db.pool.connection() as conn:
+        conn.execute(
+            "UPDATE access_session SET expires_at=now() WHERE session_id=%s", (body["session_id"],)
+        )
+    report("idle")
+    guest(store)
+    report("opened")
+    paused = deploy(studio, studio.get(SHOW).json(), "pause").json()
+    assert studio.get(path, params=STYLE).status_code == 409
+    assert deploy(studio, paused, "resume").is_success
+    report("idle")
+    guest(store)
+    with api.db.pool.connection() as db:
+        db.execute("""INSERT INTO experiment(shop,code,salt,state,catalog_version,policy_version,
+            required_per_arm,conversion_guard,cost_kopecks)
+            VALUES('sample','example','seed','running','c17','p3',2,0.2,0)""")
+    assert studio.get(path, params=STYLE).json()["code"] == "experiment"

@@ -207,6 +207,10 @@ try {
   await product.getByRole("button", { name: "Выбрать W30/L32" }).click();
   await product.getByRole("button", { name: "Выбран W30/L32" }).waitFor();
   assert.equal(await product.locator("#size").inputValue(), "DEMO-30");
+  step = "connection";
+  await click("Проверить подключение");
+  await page.getByText("Сравнение выполнено", { exact: true }).waitFor();
+  if (stage === "initial") await capture("company-check");
   if (stage === "initial") {
     step = "visibility";
     for (const label of ["Приостановить", "Возобновить"]) {
@@ -216,6 +220,8 @@ try {
       await dialog.waitFor({ state: "detached" });
     }
     await exact("Приостановить").waitFor();
+    await click("Проверить подключение");
+    await page.getByText("Нет сеанса", { exact: true }).waitFor();
     await product.getByRole("button", { name: "Изменить мерки" }).click();
     await product.getByLabel("Пояс, сантиметры").fill("38.9");
     const denied = product.waitForResponse(

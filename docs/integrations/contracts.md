@@ -21,6 +21,7 @@
 | GET /support/{decision_id} | Поддержка | Только разрешённое описание в пределах срока, чтение аудируется |
 | GET /admin, PUT /admin/settings, PUT /admin/staff, PUT /admin/domains | Администратор | При потере ответа сначала перечитайте состояние. Для настроек нужна текущая ревизия. При изменении доступа закройте старый интерфейс |
 | GET /admin/accounts, POST /admin/invites | Администратор | [Приглашения и отзыв](../operations/office.md). Для замены доступа передайте значение changed_at в previous. Повтор старого запроса вернёт 409 |
+| GET /admin/showcase/connections | Администратор | [Проверка подключения](../user/company.md) по style_id. Только действующие гостевые сеансы на разрешённых сайтах. Повтор обновляет результат без новой записи |
 | GET /admin/showcase, PUT /admin/showcase, POST /admin/showcase/preview, POST /admin/showcase/deploy | Администратор | [Черновик и публикация](../user/company.md). Повтор после 409 только с проверенными новыми ревизиями |
 | GET /admin/catalog, POST /admin/catalog/columns, POST /admin/catalog/preview, POST /admin/catalog/import, PUT /admin/catalog/stock | Администратор, технолог | [Загрузка и остатки](catalog.md). При конфликте повторите проверку актуального состояния |
 | POST /admin/catalog/restore | Администратор | Требуются текущая и целевая версия. При 409 перечитайте список |

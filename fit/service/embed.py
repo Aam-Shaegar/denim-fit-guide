@@ -20,6 +20,11 @@ def require_guest_mode(tx: Unit):
         raise Forbidden("experiment")
 
 
+def require_card(tx: Unit, style: str):
+    if not any(item.garment.comparable() for item in tx.catalog.snapshot(style).items):
+        raise Missing("grid")
+
+
 class Embed:
     def __init__(self, access: Access):
         self.access = access
@@ -34,8 +39,7 @@ class Embed:
         with self.access.transactions(public) as tx:
             settings = tx.embed.live()
             require_guest_mode(tx)
-            if not any(item.garment.comparable() for item in tx.catalog.snapshot(style).items):
-                raise Missing("grid")
+            require_card(tx, style)
             data = self.access.create(tx.sessions, public, "guest/" + uuid4().hex, origin, "guest")
             tx.embed.bind(data["session_id"], style, settings)
             return {"session": data, "theme": settings["live"]}

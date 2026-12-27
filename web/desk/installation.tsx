@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Braces,
+  Radio,
   Pause,
   Play,
   RotateCcw,
@@ -12,6 +13,7 @@ import {
   Alert,
   CopyText,
   Dialog,
+  InputError,
   when,
   type Model,
   type Status,
@@ -45,10 +47,142 @@ export const showing = (status: Status) =>
   );
 const valid = (value: string) => /^[a-zA-Z0-9._:-]{1,120}$/.test(value);
 
-function Snippet({ status }: { status: Status }) {
-  const [style, setStyle] = useState(
-    status.tested_style ?? status.inventory.example ?? "",
+const activity = {
+  idle: "Нет сеанса",
+  opened: "Виджет открыт",
+  compared: "Сравнение выполнено",
+};
+
+function Sites({
+  status,
+  client,
+  run,
+  options,
+  busy,
+  style,
+}: Pick<Connect, "status" | "client" | "run" | "options" | "busy"> & {
+  style: string;
+}) {
+  const [report, setReport] = useState<{
+    sites: Model["ConnectionReport"]["sites"];
+    checked: string;
+  }>();
+  const [waiting, wait] = useState(false);
+  async function check() {
+    wait(true);
+    setReport(undefined);
+    try {
+      await run(async () => {
+        const data = await client.send<Model["ConnectionReport"]>(
+          "/v1/admin/showcase/connections?style_id=" +
+            encodeURIComponent(style),
+        );
+        if (
+          data.revision !== status.revision ||
+          data.settings_revision !== status.settings_revision ||
+          data.catalog_version !== status.catalog_version
+        )
+          throw new InputError(
+            "Настройки или каталог изменились. Обновите страницу и повторите проверку.",
+          );
+        setReport({
+          sites: data.sites,
+          checked: new Date().toLocaleTimeString("ru-RU"),
+        });
+      });
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="panel check-sites">
+      <div className="line">
+        <h2>Сайты магазина</h2>
+        <span className="pill">{status.domains.length}</span>
+      </div>
+      {status.domains.length ? (
+        <div role="status">
+          {status.domains.map((site) => {
+            const result = report?.sites[site];
+            return (
+              <div key={site} className="site">
+                <span>{site}</span>
+                {result && (
+                  <span
+                    className={
+                      "pill " +
+                      (result === "compared"
+                        ? "green"
+                        : result === "opened"
+                          ? "amber"
+                          : "")
+                    }
+                  >
+                    {activity[result]}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          {report && (
+            <p className="muted">
+              Проверено в {report.checked} · {style}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p>
+          Подключите сначала тестовый сайт. Адрес кабинета для показа не
+          подходит.
+        </p>
+      )}
+      {showing(status) && (
+        <div className="connection-guide">
+          {identifier.test(style) ? (
+            <p>
+              Откройте карточку <strong>{style}</strong> на сайте и сравните
+              размеры. Оставьте вкладку открытой. Проверка учитывает активные
+              сеансы до 15 минут.
+            </p>
+          ) : (
+            <p>В разделе «Код для карточки» укажите код модели из каталога.</p>
+          )}
+          <button
+            type="button"
+            className="btn quiet"
+            onClick={check}
+            disabled={busy || !identifier.test(style)}
+          >
+            <Radio size={17} />
+            {waiting ? "Проверяем…" : "Проверить подключение"}
+          </button>
+          {report && (
+            <small>
+              {Object.values(report.sites).includes("compared")
+                ? "Проверьте, что при выборе размера в корзину попадает нужный SKU."
+                : Object.values(report.sites).includes("opened")
+                  ? "Карточка запросила виджет. Выполните сравнение на витрине и повторите проверку."
+                  : "Сверьте код модели, адрес сайта и разрешения на загрузку скрипта. После публикации обновите карточку."}
+            </small>
+          )}
+        </div>
+      )}
+      <button className="link" onClick={options}>
+        Настроить сайты <ArrowRight size={16} />
+      </button>
+    </section>
   );
+}
+
+function Snippet({
+  status,
+  style,
+  setStyle,
+}: {
+  status: Status;
+  style: string;
+  setStyle: (next: string) => void;
+}) {
   const [control, setControl] = useState("size");
   const [target, setTarget] = useState("");
   const [external, setExternal] = useState(false);
@@ -190,6 +324,9 @@ export function Installation({
   edit,
   options,
 }: Connect) {
+  const [style, setStyle] = useState(
+    status.tested_style ?? status.inventory.example ?? "",
+  );
   const [choice, choose] = useState<Choice>();
   const live = showing(status);
   const revision = status.revision;
@@ -344,27 +481,21 @@ export function Installation({
               )}
             </div>
           </section>
-          <section className="panel">
-            <div className="line">
-              <h2>Сайты магазина</h2>
-              <span className="pill">{status.domains.length}</span>
-            </div>
-            {status.domains.length ? (
-              status.domains.map((site) => (
-                <div key={site} className="site">
-                  {site}
-                </div>
-              ))
-            ) : (
-              <p>
-                Подключите сначала тестовый сайт. Адрес кабинета для показа не
-                подходит.
-              </p>
-            )}
-            <button className="link" onClick={options}>
-              Настроить сайты <ArrowRight size={16} />
-            </button>
-          </section>
+          <Sites
+            key={JSON.stringify([
+              style,
+              revision,
+              status.settings_revision,
+              status.catalog_version,
+              live,
+            ])}
+            status={status}
+            style={style}
+            client={client}
+            run={run}
+            options={options}
+            busy={busy}
+          />
           <section className="panel">
             <h2>Расширенные возможности</h2>
             <p>
@@ -374,7 +505,7 @@ export function Installation({
             </p>
           </section>
         </div>
-        <Snippet status={status} />
+        <Snippet status={status} style={style} setStyle={setStyle} />
       </div>
       {choice && (
         <Dialog

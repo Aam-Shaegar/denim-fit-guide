@@ -133,6 +133,11 @@ export async function checkBranding({
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= 390),
     );
+    const probe = button("Проверить подключение");
+    const result = page.locator(".check-sites .site .pill");
+    await probe.click();
+    await result.first().waitFor();
+    assert.equal(await result.first().textContent(), "Нет сеанса");
     const guest = await context.newPage();
     try {
       await guest.goto(origin + "/lab/card");
@@ -150,18 +155,44 @@ export async function checkBranding({
           .evaluate((n) => getComputedStyle(n).backgroundColor),
         "rgb(18, 99, 78)",
       );
+      await probe.click();
+      await page.getByText("Виджет открыт", { exact: true }).waitFor();
+      await guest.getByLabel("Пояс, сантиметры").fill("39");
+      await guest.getByLabel("Внутренний шов, сантиметры").fill("81");
+      await guest
+        .getByRole("button", { name: "Сравнить посадку", exact: true })
+        .click();
+      await guest.getByText("Ближе W30/L32").waitFor();
+      await probe.click();
+      await page.getByText("Сравнение выполнено", { exact: true }).waitFor();
+      await accessibility();
+      await shot("company-connection");
+      const style = page.getByLabel("Код карточки из каталога");
+      await style.fill("A-205");
+      assert.equal(await result.count(), 0);
+      await probe.click();
+      await result.first().waitFor();
+      assert.equal(await result.first().textContent(), "Нет сеанса");
+      await style.fill("B-410-blue");
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= 390),
+      );
     } finally {
       await guest.close();
     }
     assert.equal((await publish("Приостановить")).visible, false);
+    assert.equal(await probe.count(), 0);
     assert.equal((await publish("Возобновить")).visible, true);
+    await probe.click();
+    await result.first().waitFor();
+    assert.equal(await result.first().textContent(), "Нет сеанса");
     if (before.live) {
       const after = await publish("Вернуть предыдущую версию");
       assert.deepEqual(after.live, before.live);
       assert.deepEqual(after.draft, stored.draft);
     }
     console.log(
-      "Company theme, safe logo, import/export, unsaved edits, live preview, copy, publication, mobile, guest card, pause, rollback and axe",
+      "Company theme, safe logo, import/export, unsaved edits, live preview, copy, publication, mobile, guest card, connection check, pause, rollback and axe",
     );
   } finally {
     await api("/v1/session", "DELETE");

@@ -198,6 +198,28 @@
 .tick-row {
   flex-wrap: nowrap;
 }
+.check-sites .site {
+  flex-wrap: wrap;
+}
+.check-sites .site span,
+.check-sites p {
+  overflow-wrap: anywhere;
+}
+.connection-guide {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.connection-guide p,
+.check-sites .muted {
+  font-size: 14px;
+  margin: 0;
+}
+.check-sites .muted {
+  padding-bottom: 12px;
+}
 .snippet textarea.source-code {
   font:
     13px/1.65 ui-monospace,

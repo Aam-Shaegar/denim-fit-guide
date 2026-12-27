@@ -10,7 +10,7 @@ from fit.service.access import Access
 from fit.service.ports import Actor
 from fit.service.showcase import Showcase
 from fit.transport.people import Domain
-from fit.transport.schema import Input, Measurements, Result
+from fit.transport.schema import Identifier, Input, Measurements, Result
 
 
 class Logo(Input):
@@ -95,6 +95,13 @@ class Inventory(BaseModel):
     example: str | None
 
 
+class ConnectionReport(BaseModel):
+    revision: int
+    settings_revision: int
+    catalog_version: str
+    sites: dict[str, Literal["idle", "opened", "compared"]]
+
+
 class ShowcaseState(BaseModel):
     settings_revision: int
     enabled: bool
@@ -122,6 +129,10 @@ def register_showcase(app: FastAPI, access: Access, visitor):
     @app.get("/v1/admin/showcase", response_model=ShowcaseState)
     def showcase(actor: logged):
         return studio.status(actor)
+
+    @app.get("/v1/admin/showcase/connections", response_model=ConnectionReport)
+    def connections(style_id: Identifier, actor: logged):
+        return studio.connections(actor, style_id)
 
     @app.put("/v1/admin/showcase", response_model=ShowcaseState)
     def draft(payload: Draft, actor: logged):

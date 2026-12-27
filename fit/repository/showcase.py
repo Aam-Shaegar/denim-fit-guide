@@ -30,6 +30,21 @@ class PgShowcase:
             )
         ]
 
+    def connections(self, style: str):
+        rows = self.db.execute(
+            """SELECT a.origin,bool_or(EXISTS (
+                SELECT 1 FROM replay r WHERE r.shop=a.shop AND r.session_id=a.session_id
+                AND r.state='done' AND r.expires_at>now()
+            )) AS compared FROM access_session a JOIN embed_context e USING(shop,session_id)
+            JOIN shop s USING(shop) JOIN showcase w USING(shop)
+            WHERE a.shop=%s AND a.role='guest' AND a.expires_at>now()
+            AND e.style_id=%s AND e.version=s.active_version
+            AND e.published_at=w.published_at AND e.generation=s.guest_generation
+            GROUP BY a.origin""",
+            (self.shop, style),
+        )
+        return {row["origin"]: "compared" if row["compared"] else "opened" for row in rows}
+
     def inventory(self):
         return self.db.execute(
             """WITH usable AS (
