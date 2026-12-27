@@ -207,6 +207,31 @@ try {
   await product.getByRole("button", { name: "Выбрать W30/L32" }).click();
   await product.getByRole("button", { name: "Выбран W30/L32" }).waitFor();
   assert.equal(await product.locator("#size").inputValue(), "DEMO-30");
+  if (stage === "initial") {
+    step = "visibility";
+    for (const label of ["Приостановить", "Возобновить"]) {
+      await click(label);
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: label, exact: true }).click();
+      await dialog.waitFor({ state: "detached" });
+    }
+    await exact("Приостановить").waitFor();
+    await product.getByRole("button", { name: "Изменить мерки" }).click();
+    await product.getByLabel("Пояс, сантиметры").fill("38.9");
+    const denied = product.waitForResponse(
+      (r) =>
+        r.url() === origin + "/embed/compare" &&
+        r.request().method() === "POST",
+    );
+    await product.getByRole("button", { name: "Сравнить размеры" }).click();
+    assert.equal((await denied).status(), 403);
+    assert.equal(await product.locator("#size").inputValue(), "DEMO-30");
+    await product.reload();
+    await product.getByText("Прямая линия", { exact: true }).waitFor();
+    console.log(
+      "Paused guest stays revoked and the native selection survives.",
+    );
+  }
   assert.deepEqual(problems, []);
   console.log(
     stage,

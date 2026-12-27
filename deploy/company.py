@@ -164,6 +164,7 @@ def ingress(origin, port, project):
     if hostname == "127.0.0.1":
         return ""
     return f"""limit_req_zone $binary_remote_addr zone={project}_login:1m rate=6r/m;
+limit_req_zone $binary_remote_addr zone={project}_embed:4m rate=30r/s;
 server {{
     listen 443 ssl;
     server_name {hostname};
@@ -186,6 +187,11 @@ server {{
     add_header Strict-Transport-Security "max-age=86400" always;
     location ~ ^/office/(login|activate|enroll)$ {{
         limit_req zone={project}_login burst=6 nodelay;
+        limit_req_status 429;
+        proxy_pass https://127.0.0.1:{port};
+    }}
+    location /embed/ {{
+        limit_req zone={project}_embed burst=80 nodelay;
         limit_req_status 429;
         proxy_pass https://127.0.0.1:{port};
     }}
@@ -477,6 +483,7 @@ class Instance:
                     "--no-owner",
                     "--exclude-table-data=public.access_session",
                     "--exclude-table-data=public.embed_context",
+                    "--exclude-table-data=public.replay",
                     "-d",
                     "denim",
                     stdout=file,
@@ -518,7 +525,7 @@ class Instance:
             )
         require(self.sql("SELECT shop FROM shop") == self.shop, "В копии другая компания.")
         self.sql(
-            "BEGIN; DELETE FROM access_session; UPDATE office_account SET expires_at=now() WHERE invitation_hash IS NOT NULL; COMMIT"
+            "BEGIN; DELETE FROM access_session; DELETE FROM replay; UPDATE office_account SET expires_at=now() WHERE invitation_hash IS NOT NULL; COMMIT"
         )
         self.state("configured")
 

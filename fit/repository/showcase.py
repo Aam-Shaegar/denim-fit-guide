@@ -81,6 +81,11 @@ class PgShowcase:
         ).rowcount:
             raise Conflict("revision")
 
+        if not active:
+            self.db.execute(
+                "UPDATE shop SET guest_generation=guest_generation+1 WHERE shop=%s", (self.shop,)
+            )
+
     def enable(self):
         self.db.execute(
             "UPDATE shop SET revision=revision+1,enabled=true WHERE shop=%s AND NOT enabled",

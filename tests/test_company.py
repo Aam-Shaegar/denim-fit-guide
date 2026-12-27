@@ -73,6 +73,7 @@ def test_host_configuration(tmp_path):
         private(home)
     config = ingress(ORIGIN, 8654, "dfg1")
     assert "proxy_ssl_verify on" in config and "proxy_set_header Host fit.example.org" in config
+    assert "location /embed/" in config and "zone=dfg1_embed" in config
     assert "127.0.0.1:8654" in config and "limit_req_status 429" in config
     assert not ingress("https://127.0.0.1:8443", 8443, "dfg2")
 
@@ -158,3 +159,30 @@ def test_worker_heartbeat(tmp_path):
     for when in (time.time() - 95, time.time() + 900):
         os.utime(path, (when, when))
         assert not healthy(path)
+
+
+def test_snapshot_skips_browser_state(tmp_path):
+    info = {
+        "schema": 1,
+        "id": "dfg" + "b" * 16,
+        "state": "configured",
+        "digest": "sha256:" + "a" * 64,
+        "identity": "a" * 64,
+        "shop": "firm",
+        "admin": "director",
+        "port": 8044,
+        "office": ORIGIN,
+    }
+    node = Instance(tmp_path, info)
+    with (
+        patch.object(node, "running"),
+        patch.object(node, "compose") as command,
+        patch.object(node, "consistent_view") as view,
+    ):
+        view.return_value.__enter__.return_value = "00000002-00000001-1"
+        command.side_effect = lambda *args, stdout: stdout.write(b"archive")
+        node.backup(tmp_path / "snapshot")
+    args = command.call_args.args
+    assert "--snapshot=00000002-00000001-1" in args
+    for table in ("access_session", "embed_context", "replay"):
+        assert "--exclude-table-data=public." + table in args

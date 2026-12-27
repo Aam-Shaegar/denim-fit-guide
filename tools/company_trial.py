@@ -155,7 +155,8 @@ else:
         )
         second = Instance(restored)
         assert first.id != second.id
-        assert second.sql("SELECT count(*) FROM access_session") == "0"
+        for table in ("access_session", "embed_context", "replay"):
+            assert second.sql("SELECT count(*) FROM " + table) == "0"
         assert checksum(first.directory / "inbox") != checksum(second.directory / "inbox")
         assert checksum(first.directory / "shops") == checksum(second.directory / "shops")
         visit("restored")

@@ -16,7 +16,7 @@ class PgEmbed:
 
     def live(self):
         row = self.db.execute(
-            """SELECT w.live,w.published_at,s.active_version
+            """SELECT w.live,w.published_at,s.active_version,s.guest_generation
             FROM shop s JOIN showcase w USING(shop) WHERE s.shop=%s AND s.enabled
             AND NOT s.suspended AND w.visible AND s.active_version IS NOT NULL
             FOR SHARE OF s,w""",
@@ -28,9 +28,16 @@ class PgEmbed:
 
     def bind(self, session: str, style: str, settings: dict):
         self.db.execute(
-            """INSERT INTO embed_context(shop,session_id,style_id,version,published_at)
-            VALUES (%s,%s,%s,%s,%s)""",
-            (self.shop, session, style, settings["active_version"], settings["published_at"]),
+            """INSERT INTO embed_context(shop,session_id,style_id,version,published_at,generation)
+            VALUES (%s,%s,%s,%s,%s,%s)""",
+            (
+                self.shop,
+                session,
+                style,
+                settings["active_version"],
+                settings["published_at"],
+                settings["guest_generation"],
+            ),
         )
 
     def scope(self):
@@ -38,7 +45,7 @@ class PgEmbed:
             """SELECT e.style_id FROM embed_context e JOIN shop s USING(shop)
             JOIN showcase w USING(shop) WHERE e.shop=%s AND e.session_id=%s AND s.enabled
             AND NOT s.suspended AND w.visible AND s.active_version=e.version
-            AND w.published_at=e.published_at FOR SHARE OF s,w""",
+            AND w.published_at=e.published_at AND e.generation=s.guest_generation FOR SHARE OF s,w""",
             (self.shop, self.session),
         ).fetchone()
         if not row:

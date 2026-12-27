@@ -15,7 +15,7 @@ ACCESS = {
         "UPDATE": """catalog_mapping showcase office_account stock replay job issue access_session staff profile reference_item order_line
         reconciliation experiment assignment usage_day""",
         "DELETE": "office_account access_session replay storefront staff history_link training_input quarantine",
-        "UPDATE (active_version,enabled,integration_enabled,retention_days,revision)": "shop",
+        "UPDATE (active_version,enabled,integration_enabled,retention_days,revision,guest_generation)": "shop",
     },
     "worker": {
         "SELECT": """shop stock job decision experiment profile history_link reference_item training_input

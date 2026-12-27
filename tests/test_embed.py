@@ -114,6 +114,8 @@ def test_new_version_pause_and_experiment_fail_closed(api, studio, store, files)
     assert store.post(START, json=STYLE).status_code == 403
     assert store.get(STOCK + "B410-30-32", headers=headers).status_code == 403
     resumed = deploy(studio, paused, "resume").json()
+    assert store.post(COMPARE, headers=headers, json=body).status_code == 403
+    guest(store)
     changed = draft(studio, resumed, name="Другой пример").json()
     assert store.post(START, json=STYLE).json()["theme"] == THEME
     assert preview(studio, changed).json()["verified"]
@@ -129,3 +131,26 @@ def test_new_version_pause_and_experiment_fail_closed(api, studio, store, files)
             required_per_arm,conversion_guard,cost_kopecks)
             VALUES('sample','example','seed','running','c18','p3',2,0.2,0)""")
     assert store.post(START, json=STYLE).json()["code"] == "experiment"
+
+
+def test_catalog_rollback_does_not_restore_guests(api, studio, store, files):
+    before, request = guest(store)
+    with api.db.pool.connection() as conn:
+        original = conn.execute("SELECT active_version FROM shop WHERE shop='sample'").fetchone()[
+            "active_version"
+        ]
+    ImportCatalog(api.db.transaction, files).execute(SYSTEM, sample("41"))
+    assert CatalogWorker(api.db.transaction, files).run(WORKER)
+    assert store.post(COMPARE, headers=before, json=request).status_code == 403
+    current = studio.get(SHOW).json()["catalog_version"]
+    studio.post(
+        "/v1/admin/catalog/restore", json={"base": current, "version": original}
+    ).raise_for_status()
+    assert store.post(COMPARE, headers=before, json=request).status_code == 403
+    recent, query = guest(store)
+    assert store.post(COMPARE, headers=recent, json=query).status_code == 200
+    with api.db.pool.connection() as conn:
+        conn.execute("UPDATE shop SET enabled=false WHERE shop='sample'")
+        conn.execute("UPDATE shop SET enabled=true WHERE shop='sample'")
+    assert store.post(COMPARE, headers=recent, json=query).status_code == 403
+    guest(store)
