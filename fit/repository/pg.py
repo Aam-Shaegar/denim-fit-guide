@@ -11,10 +11,11 @@ from psycopg_pool import ConnectionPool
 from fit.domain.features import Features
 from fit.domain.fit import Garment, Measurement, Method, Variant, VariantKey, Zone
 from fit.repository.analytics import PgAnalysis
+from fit.repository.monitoring import PgMonitoring
 from fit.repository.orders import PgEvents
 from fit.repository.people import PgOperations, PgProfiles
 from fit.repository.sessions import PgSessions
-from fit.service.ports import Actor, Conflict, Job, Missing, Problem, Snapshot
+from fit.service.ports import Actor, Conflict, Forbidden, Job, Missing, Problem, Snapshot
 from fit.service.rollout import Release, Trial
 
 
@@ -72,6 +73,7 @@ class PgCatalogRepository(Scoped):
         row = self.db.execute(
             """INSERT INTO job(shop,kind,dedup,object_key) VALUES(%s,'import',%s,%s)
           ON CONFLICT(shop,kind,dedup) DO UPDATE SET
+          uploaded_at=now(), cleared_at=NULL,
           state=CASE WHEN job.state='failed' THEN 'pending' ELSE job.state END,
           ready_at=CASE WHEN job.state='failed' THEN now() ELSE job.ready_at END RETURNING id""",
             (self.shop, digest, object_key),
@@ -305,6 +307,7 @@ class PgUnit:
         self.stock = PgStock(db, actor)
         self.sessions = PgSessions(db, actor)
         self.events = PgEvents(db, actor)
+        self.monitoring = PgMonitoring(db, actor)
         self.analysis = PgAnalysis(db, actor)
         self.operations = PgOperations(db, actor)
         self.profiles = PgProfiles(db, actor)
@@ -329,4 +332,12 @@ class Database:
     def transaction(self, actor: Actor):
         with self.pool.connection() as conn, conn.transaction():
             conn.execute("SELECT set_config('app.shop',%s,true)", (actor.shop,))
+            if (
+                actor.authenticated
+                and not conn.execute(
+                    """SELECT 1 FROM access_session WHERE shop=%s AND session_id=%s AND role=%s AND owner_id=%s AND expires_at>now() FOR KEY SHARE""",
+                    (actor.shop, actor.session, actor.role, actor.owner),
+                ).fetchone()
+            ):
+                raise Forbidden("session")
             yield PgUnit(conn, actor)

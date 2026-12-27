@@ -28,13 +28,12 @@ class PgSessions:
             raise Forbidden("session")
         if row["hits"] > limit:
             raise RateLimit("rate")
-        return Actor(self.shop, row["session_id"], row["owner_id"], row["role"])
+        return Actor(self.shop, row["session_id"], row["owner_id"], row["role"], True)
 
     def revoke(self, session: str):
         self.db.execute(
             "DELETE FROM access_session WHERE shop=%s AND session_id=%s", (self.shop, session)
         )
-        self.db.execute("DELETE FROM replay WHERE shop=%s AND session_id=%s", (self.shop, session))
 
     def sweep(self):
         self.db.execute(
@@ -46,9 +45,20 @@ class PgSessions:
             (self.shop,),
         )
 
+    def attempt(self, owner: str) -> bool:
+        return bool(
+            self.db.execute(
+                """UPDATE staff SET
+             login_attempts=CASE WHEN login_window>now()-interval '5 minutes' THEN login_attempts+1 ELSE 1 END,
+             login_window=CASE WHEN login_window>now()-interval '5 minutes' THEN login_window ELSE now() END
+             WHERE shop=%s AND owner_id=%s AND (login_attempts<5 OR login_window<=now()-interval '5 minutes')""",
+                (self.shop, owner),
+            ).rowcount
+        )
+
     def staff(self, owner: str, step: int) -> str:
         row = self.db.execute(
-            """UPDATE staff SET last_step=%s WHERE shop=%s AND owner_id=%s AND last_step<%s
+            """UPDATE staff SET last_step=%s,login_attempts=0 WHERE shop=%s AND owner_id=%s AND last_step<%s
             RETURNING role""",
             (step, self.shop, owner, step),
         ).fetchone()

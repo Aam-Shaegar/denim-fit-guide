@@ -76,11 +76,6 @@ class PgProfiles:
                 ON CONFLICT DO NOTHING""",
                 self.scope,
             )
-        self.db.execute(
-            """DELETE FROM replay r USING access_session s WHERE r.shop=s.shop AND r.session_id=s.session_id
-            AND s.shop=%s AND s.owner_id=%s""",
-            self.scope,
-        )
         self.db.execute("DELETE FROM access_session WHERE shop=%s AND owner_id=%s", self.scope)
 
     def purge(self):
@@ -125,7 +120,8 @@ class PgOperations:
     def diagnostic(self, decision_id: str):
         row = self.db.execute(
             """SELECT decision_id,catalog_version,policy_version,model_version,status,method,reason,fallback,created_at
-            FROM decision WHERE shop=%s AND decision_id=%s""",
+            FROM decision d WHERE shop=%s AND decision_id=%s AND NOT expired
+            AND d.created_at>now()-(SELECT retention_days FROM shop s WHERE s.shop=d.shop)*interval '1 day'""",
             (self.shop, decision_id),
         ).fetchone()
         if not row:

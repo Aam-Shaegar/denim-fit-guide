@@ -246,7 +246,12 @@ export function Returns({
   );
 }
 
-export function Pilot({ client, run, data }: { data: Economics } & Panel) {
+export function Pilot({
+  client,
+  run,
+  data,
+  ready,
+}: { data: Economics; ready: boolean } & Panel) {
   const study = data.experiment;
   return (
     <section>
@@ -287,8 +292,8 @@ export function Pilot({ client, run, data }: { data: Economics } & Panel) {
             рублях. Публикация новых сеток и смена модели приостановятся на
             время набора.
           </p>
-          {!data.current && (
-            <p>Перед стартом нужна ежедневная сверка заказов.</p>
+          {!ready && (
+            <p>Перед стартом подтвердите выдачи и полноту причин возврата.</p>
           )}
           <form
             onSubmit={(e) => {
@@ -311,7 +316,7 @@ export function Pilot({ client, run, data }: { data: Economics } & Panel) {
           >
             <label>
               Код эксперимента
-              <input required name="code" pattern="[a-zA-Z0-9_.\\-]{1,80}" />
+              <input required name="code" pattern={"[a-zA-Z0-9_.\\-]{1,80}"} />
             </label>
             <label>
               Стандартное отклонение маржи, ₽
@@ -342,7 +347,7 @@ export function Pilot({ client, run, data }: { data: Economics } & Panel) {
               Расходы на сервис на одного посетителя группы виджета, ₽
               <input type="number" step=".01" min="0" required name="cost" />
             </label>
-            <button disabled={!data.current}>Начать набор</button>
+            <button disabled={!ready}>Начать набор</button>
           </form>
         </details>
       )}

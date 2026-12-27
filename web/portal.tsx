@@ -49,8 +49,44 @@ type Quality = {
   measurements: Measure[];
   jobs: { id: number; state: string; result: string | null }[];
 };
+type Health = {
+  source: {
+    current: boolean;
+    pilot_ready: boolean;
+    delivery_gap: number;
+    last_complete: string | null;
+  };
+  usage: {
+    visits: number;
+    successful: number;
+    cancelled_units: number;
+    delivered_units: number;
+    refusals: number;
+    month: string;
+  };
+  queue: {
+    failed: number;
+    running: number;
+    pending: number;
+    oldest_seconds: number;
+  };
+  model_24h: {
+    attempts: number;
+    failures: number;
+    timeouts: number;
+    p95_ms: number | null;
+  };
+  size_shift: number | null;
+  process: {
+    requests?: number;
+    since: string;
+    over_300ms?: number;
+    http_5xx?: number;
+  };
+};
 type Settings = {
-  economics: Economics;
+  economics?: Economics;
+  health?: Health;
   revision: number;
   enabled: boolean;
   integration_enabled: boolean;
@@ -445,6 +481,81 @@ function QualityPanel({ client, run, data }: { data: Quality } & Panel) {
   );
 }
 
+function HealthPanel({ data }: { data: Health }) {
+  const { usage, source, queue, model_24h: model, process } = data;
+  return (
+    <section>
+      <h2>Состояние сервисов</h2>
+      <p>
+        {source.current ? "Сверка актуальна." : "Нужна сверка с магазином."}{" "}
+        Последний полный день · {source.last_complete ?? "нет данных"}.
+        Расхождение в выдачах за 30 дней · {source.delivery_gap} шт.
+      </p>
+      <dl>
+        {[
+          [
+            "Очередь",
+            queue.pending +
+              " ждут · " +
+              queue.running +
+              " в работе · " +
+              queue.failed +
+              " с ошибкой",
+          ],
+          ["Возраст старейшего задания", queue.oldest_seconds + " с"],
+          [
+            "Модель за сутки",
+            model.attempts +
+              " запросов · " +
+              model.failures +
+              " ошибок · " +
+              model.timeouts +
+              " тайм-аутов",
+          ],
+          [
+            "Время модели, p95",
+            model.p95_ms === null
+              ? "Нет вызовов"
+              : model.p95_ms.toFixed(1) + " мс",
+          ],
+          [
+            "Изменение распределения размеров за неделю",
+            data.size_shift === null
+              ? "Мало данных"
+              : data.size_shift.toLocaleString("ru-RU", {
+                  style: "percent",
+                  maximumFractionDigits: 2,
+                }),
+          ],
+          [
+            "HTTP с запуска процесса",
+            (process.requests ?? 0) +
+              " запросов · " +
+              (process.http_5xx ?? 0) +
+              " ошибок сервера · " +
+              (process.over_300ms ?? 0) +
+              " дольше 300 мс",
+          ],
+        ].map(([label, value]) => (
+          <div key={label} className="entry">
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <h2>Использование за {usage.month.slice(0, 7)}</h2>
+      <p>
+        Посещения карточек · {usage.visits}. Успешные подборы ·{" "}
+        {usage.successful}. Без рекомендации · {usage.refusals}.
+      </p>
+      <p>
+        Выдано {usage.delivered_units} шт. Отменено {usage.cancelled_units} шт.
+        Повторы запросов с тем же ключом не добавляют подборов.
+      </p>
+    </section>
+  );
+}
+
 function Administration({ client, run, data }: { data: Settings } & Panel) {
   const save = (part: string, body: unknown) =>
     run(
@@ -575,7 +686,21 @@ function Administration({ client, run, data }: { data: Settings } & Panel) {
           </form>
         </section>
       </div>
-      <Pilot client={client} run={run} data={data.economics} />
+      {data.health ? (
+        <HealthPanel data={data.health} />
+      ) : (
+        <p role="alert">Состояние сервисов недоступно. Повторите обновление.</p>
+      )}
+      {data.economics ? (
+        <Pilot
+          client={client}
+          run={run}
+          data={data.economics}
+          ready={Boolean(data.health?.source.pilot_ready)}
+        />
+      ) : (
+        <p role="alert">Данные эксперимента временно недоступны.</p>
+      )}
       <section>
         <h2>Журнал изменений</h2>
         {data.audit.length ? (
@@ -713,9 +838,15 @@ function Workspace({ client }: { client: DenimClient }) {
   async function reload() {
     if (role === "admin") {
       const current = await client.send<Settings>("/v1/admin");
+      const [economics, health] = await Promise.allSettled([
+        client.send<Economics>("/v1/analytics"),
+        client.send<Health>("/v1/admin/health"),
+      ]);
       setData({
         ...current,
-        economics: await client.send<Economics>("/v1/analytics"),
+        economics:
+          economics.status === "fulfilled" ? economics.value : undefined,
+        health: health.status === "fulfilled" ? health.value : undefined,
       });
     } else if (source[role]) setData(await client.send("/v1/" + source[role]));
   }

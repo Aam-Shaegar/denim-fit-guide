@@ -212,6 +212,8 @@ try {
   await page.getByLabel("Срок хранения", { exact: false }).fill("30");
   await button("Сохранить настройки").click();
   await text("Настройки сохранены.").waitFor();
+  await text("Состояние сервисов").waitFor();
+  await accessibility();
   await shot("admin");
   await page.goto(origin + "/portal.html?view=profile");
   await button("Удалить профиль и историю").click();

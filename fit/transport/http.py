@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from datetime import date
 from time import perf_counter
 from typing import Annotated
 
@@ -10,11 +11,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fit.domain.fit import SizeError
 from fit.service.access import Access, RateLimit
 from fit.service.cases import ImportCatalog, Recommend, grid_info, select, stock_update
+from fit.service.monitoring import Monitoring
 from fit.service.ports import Actor, Conflict, Forbidden, Missing, Unavailable
 from fit.transport.analytics import register_analytics
 from fit.transport.events import register_events
 from fit.transport.people import register_people
 from fit.transport.schema import Identifier, Recommendation, Result, Session, SessionRequest, Stock
+from fit.transport.telemetry import Traffic
 
 
 def create_app(
@@ -27,25 +30,44 @@ def create_app(
 
     app = FastAPI(title="Denim Fit Guide", version="1.0.0", lifespan=lifespan)
     bearer = HTTPBearer()
+    traffic = Traffic()
+    monitoring = Monitoring(access.transactions)
 
     def visitor(
         req: Request, auth: Annotated[HTTPAuthorizationCredentials, Depends(bearer)]
     ) -> Actor:
-        return access.authenticate(auth.credentials, req.headers.get("origin"))
+        actor = access.authenticate(auth.credentials, req.headers.get("origin"))
+        req.state.shop = actor.shop
+        return actor
 
     def merchant(
-        x_shop: Annotated[Identifier, Header()], x_store_key: Annotated[str, Header()]
+        req: Request, x_shop: Annotated[Identifier, Header()], x_store_key: Annotated[str, Header()]
     ) -> Actor:
-        return access.merchant(x_shop, x_store_key)
+        actor = access.merchant(x_shop, x_store_key)
+        req.state.shop = actor.shop
+        return actor
 
     @app.middleware("http")
     async def measure(request, call_next):
         start = perf_counter()
         length = request.headers.get("content-length", "0")
-        if not length.isdecimal() or len(length) > 10 or int(length) > 5_000_000:
+        if request.headers.get("transfer-encoding") and request.method in {"POST", "PUT", "PATCH"}:
+            return JSONResponse({"code": "length_required"}, 411)
+        if (
+            not length.isascii()
+            or not length.isdecimal()
+            or len(length) > 10
+            or int(length) > 5_000_000
+        ):
             return JSONResponse({"code": "payload_size"}, 413)
-        response = await call_next(request)
-        response.headers["Server-Timing"] = f"app;dur={(perf_counter() - start) * 1000:.3f}"
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+        finally:
+            elapsed = (perf_counter() - start) * 1000
+            traffic.record(getattr(request.state, "shop", None), status, elapsed)
+        response.headers["Server-Timing"] = f"app;dur={elapsed:.3f}"
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
@@ -70,6 +92,12 @@ def create_app(
 
     for error in errors:
         app.add_exception_handler(error, failure)
+
+    @app.get("/v1/admin/health")
+    def health(actor: Annotated[Actor, Depends(visitor)], month: date | None = None):
+        if month and month.year >= 9999:
+            raise SizeError("month")
+        return monitoring.summary(actor, month) | {"process": traffic.read(actor.shop)}
 
     @app.get("/ready")
     def readiness():

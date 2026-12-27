@@ -75,8 +75,9 @@ def register_events(app: FastAPI, access: Access, merchant):
         return x_shop, x_timestamp, await req.body(), x_signature
 
     @app.post("/v1/events")
-    def record(payload: Event, parts: Annotated[tuple, Depends(signed)]):
+    def record(req: Request, payload: Event, parts: Annotated[tuple, Depends(signed)]):
         actor = verify(access, *parts)
+        req.state.shop = actor.shop
         created = use.execute(actor, OrderEvent(**payload.model_dump()))
         return {"created": created}
 

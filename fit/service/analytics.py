@@ -49,6 +49,7 @@ class Analytics:
     def visit(self, actor: Actor) -> dict:
         actor.allow("shopper")
         with self.transactions(actor) as tx:
+            tx.monitoring.count_visit()
             plan = tx.analysis.plan(True)
             if not plan:
                 return {"enabled": tx.analysis.enabled(), "visit_id": None}

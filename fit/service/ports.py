@@ -10,6 +10,7 @@ from fit.domain.outcomes import OrderEvent
 if TYPE_CHECKING:
     from fit.service.access import Sessions
     from fit.service.analytics import AnalysisRepository
+    from fit.service.monitoring import MonitoringRepository
     from fit.service.people import OperationsRepository, ProfileRepository
     from fit.service.rollout import Release, Trial
 
@@ -38,6 +39,7 @@ class Actor:
     session: str
     owner: str
     role: str
+    authenticated: bool = False
 
     def allow(self, *roles: str):
         if self.role not in roles:
@@ -118,6 +120,7 @@ class Unit(Protocol):
     profiles: ProfileRepository
     operations: OperationsRepository
     analysis: AnalysisRepository
+    monitoring: MonitoringRepository
     sessions: Sessions
     events: EventStore
 

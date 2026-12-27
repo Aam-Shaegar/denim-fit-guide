@@ -3,12 +3,14 @@ from time import sleep
 
 from fit.factory import config
 from fit.service.catalog import CatalogWorker
+from fit.service.monitoring import Monitoring
 from fit.service.ports import Actor
 
 
 def run():
     db, shops, store = config()
     worker = CatalogWorker(db.transaction, store)
+    monitoring = Monitoring(db.transaction)
     with db.pool:
         while True:
             busy = False
@@ -20,6 +22,7 @@ def run():
                         tx.events.reconcile_daily()
                         busy = bool(tx.profiles.purge()) or busy
                     busy = worker.run(actor) or busy
+                    busy = monitoring.clean(actor, store) or busy
                 except Exception as exc:
                     logging.error("worker %s %s", shop, type(exc).__name__)
             if not busy:
