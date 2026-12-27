@@ -20,6 +20,13 @@ const options = {
 await Promise.all([
   build({
     ...options,
+    format: "iife",
+    entryPoints: ["web/embed.ts"],
+    outdir: "dist/public",
+    loader: { ".css": "text" },
+  }),
+  build({
+    ...options,
     entryPoints: ["web/widget.tsx"],
     loader: { ".css": "text" },
   }),
@@ -37,6 +44,8 @@ await Promise.all([
   }),
   copyFile("web/portal.html", "dist/portal.html"),
   copyFile("web/index.html", "dist/index.html"),
+  copyFile("web/card.html", "dist/card.html"),
+  copyFile("web/card.css", "dist/card.css"),
   copyFile("web/denim.svg", "dist/denim.svg"),
 ]);
 const notices = [];
@@ -52,6 +61,7 @@ for (const pkg of [
   );
 }
 await writeFile("dist/THIRD_PARTY.txt", notices.join("\n\n"));
+await copyFile("dist/THIRD_PARTY.txt", "dist/public/THIRD_PARTY.txt");
 const pkg = JSON.parse(await readFile("package.json", "utf8"));
 const client = "dist/client";
 await mkdir(client, { recursive: true });

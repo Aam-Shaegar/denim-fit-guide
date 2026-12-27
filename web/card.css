@@ -1,0 +1,59 @@
+body {
+  margin: 0;
+  background: #f8f9fc;
+}
+.test-card {
+  width: min(500px, calc(100% - 32px));
+  margin: 28px auto;
+  font:
+    400 14px/1.5 "Onest Variable",
+    system-ui,
+    sans-serif;
+  color: #142942;
+}
+.test-card > div {
+  display: grid;
+  grid-template-columns: 26% 1fr;
+  align-items: center;
+  gap: 14px;
+  margin: 20px auto;
+}
+.test-card img {
+  width: 100%;
+  border-radius: 15px;
+}
+.test-card h1 {
+  font-size: clamp(20px, 5vw, 25px);
+  letter-spacing: -0.7px;
+  margin: 4px 0 15px;
+}
+.test-card p {
+  color: #4d5e75;
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.test-card select,
+.test-card fieldset {
+  border: 1px solid #aeb8c9;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: white;
+  color: #142942;
+  font: inherit;
+  margin: 0;
+}
+.test-card label {
+  margin-right: 10px;
+}
+.test-card nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 22px 0;
+}
+.test-card a {
+  color: #194ea0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

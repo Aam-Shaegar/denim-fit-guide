@@ -9,6 +9,7 @@ from fit.domain.outcomes import OrderEvent
 if TYPE_CHECKING:
     from fit.service.access import Sessions
     from fit.service.analytics import AnalysisRepository
+    from fit.service.embed import EmbedRepository
     from fit.service.inventory import InventoryRepository
     from fit.service.monitoring import MonitoringRepository
     from fit.service.office import OfficeRepository
@@ -127,6 +128,7 @@ class Unit(Protocol):
     office: OfficeRepository
     showcase: ShowcaseRepository
     inventory: InventoryRepository
+    embed: EmbedRepository
     analysis: AnalysisRepository
     monitoring: MonitoringRepository
     sessions: Sessions

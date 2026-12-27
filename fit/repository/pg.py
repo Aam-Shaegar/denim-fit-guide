@@ -11,6 +11,7 @@ from psycopg_pool import ConnectionPool, PoolClosed, PoolTimeout
 from fit.domain.features import Features
 from fit.domain.fit import FitScore, Garment, Measurement, Method, Variant, VariantKey, Zone
 from fit.repository.analytics import PgAnalysis
+from fit.repository.embed import PgEmbed
 from fit.repository.inventory import PgInventory, record_stock
 from fit.repository.monitoring import PgMonitoring
 from fit.repository.office import PgOffice
@@ -321,12 +322,13 @@ class PgDecisionStore(Scoped):
                 [c["source"] for c in result["candidates"]],
             ),
         )
-        self.db.execute(
-            """INSERT INTO history_link(shop,owner_id,decision_id)
-            SELECT shop,owner_id,%s FROM profile WHERE shop=%s AND owner_id=%s AND history AND deleted_at IS NULL
-            FOR SHARE""",
-            (result["decision_id"], self.shop, self.actor.owner),
-        )
+        if self.actor.role != "guest":
+            self.db.execute(
+                """INSERT INTO history_link(shop,owner_id,decision_id)
+                SELECT shop,owner_id,%s FROM profile WHERE shop=%s AND owner_id=%s AND history AND deleted_at IS NULL
+                FOR SHARE""",
+                (result["decision_id"], self.shop, self.actor.owner),
+            )
         updated = self.db.execute(
             """UPDATE replay SET answer=%s,state='done' WHERE shop=%s AND session_id=%s AND request_key=%s AND state='processing'""",
             (Jsonb(result), self.shop, self.actor.session, key),
@@ -358,6 +360,7 @@ class PgUnit:
         self.office = PgOffice(db, actor)
         self.showcase = PgShowcase(db, actor)
         self.inventory = PgInventory(db, actor)
+        self.embed = PgEmbed(db, actor)
         self.sessions = PgSessions(db, actor)
         self.events = PgEvents(db, actor)
         self.monitoring = PgMonitoring(db, actor)

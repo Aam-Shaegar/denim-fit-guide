@@ -14,6 +14,7 @@ from fit.service.cases import ImportCatalog, Recommend, grid_info, select, stock
 from fit.service.monitoring import Monitoring
 from fit.service.ports import Actor, Conflict, Forbidden, Missing, Unavailable
 from fit.transport.analytics import register_analytics
+from fit.transport.embed import register_embed
 from fit.transport.events import register_events
 from fit.transport.inventory import register_inventory
 from fit.transport.office import operator, register_office
@@ -34,6 +35,8 @@ def create_app(
 
     app = FastAPI(
         title="Denim Fit Guide",
+        docs_url=None,
+        redoc_url=None,
         version="1.0.0",
         lifespan=lifespan,
         responses={
@@ -51,6 +54,8 @@ def create_app(
             actor = operator(access, req)
         elif auth:
             actor = access.authenticate(auth.credentials, req.headers.get("origin"))
+            if actor.role == "guest":
+                raise Forbidden("guest_session")
         else:
             raise HTTPException(401)
         req.state.shop = actor.shop
@@ -83,6 +88,9 @@ def create_app(
         finally:
             elapsed = (perf_counter() - start) * 1000
             traffic.record(getattr(request.state, "shop", None), status, elapsed)
+        if origin := getattr(request.state, "embed_origin", None):
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers.add_vary_header("Origin")
         response.headers["Server-Timing"] = f"app;dur={elapsed:.3f}"
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -169,6 +177,7 @@ def create_app(
     register_office(app, access, visitor)
     register_showcase(app, access, visitor)
     register_inventory(app, imports, visitor)
+    register_embed(app, access)
     register_people(app, access, visitor, merchant, imports)
     register_events(app, access, merchant)
     register_analytics(app, access, visitor)

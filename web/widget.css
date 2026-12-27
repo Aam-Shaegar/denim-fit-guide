@@ -1,3 +1,6 @@
+:host([hidden]) {
+  display: none;
+}
 :host {
   display: block;
   color: #182328;
@@ -265,4 +268,102 @@ input:focus-visible {
 .field small {
   flex: none;
   white-space: nowrap;
+}
+
+.branded {
+  background: color-mix(in srgb, var(--denim-accent) 4%, white);
+  border-radius: var(--denim-radius);
+  border-color: color-mix(in srgb, var(--denim-accent) 20%, #e0e5eb);
+}
+.brandmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 15px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.25px;
+  color: #182328;
+}
+.brandmark canvas {
+  width: auto;
+  height: auto;
+  max-width: min(40%, 110px);
+  max-height: 34px;
+  object-fit: contain;
+}
+.branded .primary,
+.branded .switch button[aria-pressed="true"] {
+  color: var(--denim-ink);
+  background: var(--denim-accent);
+  box-shadow: inset 0 0 0 1px #0005;
+}
+.branded .primary,
+.branded .outline,
+.branded .wait button,
+.branded .field span,
+.branded .field input,
+.branded select {
+  border-radius: var(--denim-radius);
+}
+.branded .primary:hover {
+  filter: brightness(0.96);
+}
+.branded .text,
+.branded a,
+.branded .outline,
+.branded .wait button {
+  color: color-mix(in srgb, var(--denim-accent) 35%, #101722);
+}
+.branded .outline:hover {
+  border-color: var(--denim-accent);
+}
+.branded footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 12px;
+}
+.branded a {
+  font-size: 13px;
+  text-underline-offset: 3px;
+}
+.branded svg {
+  flex-shrink: 0;
+}
+.branded h2 {
+  min-width: 0;
+  flex: 1 1 175px;
+}
+
+.variant-name {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 8px;
+  color: #293545;
+}
+.ticket {
+  font-size: 13px;
+  color: #43556e;
+}
+.ticket summary {
+  cursor: pointer;
+  min-height: 28px;
+  display: list-item;
+}
+.ticket code {
+  font-size: 12px;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.branded .details {
+  margin-top: 6px;
+  color: #4d5b6b;
+}
+.branded .pair {
+  border-color: color-mix(in srgb, var(--denim-accent) 15%, #d0d5da);
+}
+.branded .outline {
+  border-color: color-mix(in srgb, var(--denim-accent) 40%, #687180);
 }

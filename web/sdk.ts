@@ -14,6 +14,8 @@ export interface FitClient {
   available(sku: string): Promise<boolean>;
 }
 export interface Shop {
+  theme?: Models["Theme"];
+  manualLabel?: string;
   references?: {
     id: string;
     label: string;
@@ -28,7 +30,7 @@ export interface Shop {
   session: Session;
   client: FitClient;
   onSelectSku: (sku: string, decision: string) => void;
-  onSubscribe: (sku: string) => Promise<void>;
+  onSubscribe?: (sku: string) => Promise<void>;
   onManual: () => void;
   manualSelection?: EventTarget;
   onMeasure?: (zone: string) => void;

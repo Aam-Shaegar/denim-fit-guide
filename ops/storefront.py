@@ -3,13 +3,15 @@ import hmac
 import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from html import escape
+from pathlib import Path
 from secrets import token_hex
 from time import time
 from typing import Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -67,7 +69,31 @@ def app():
         res.headers["Content-Security-Policy"] = (
             "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
         )
+        if req.url.path == "/lab/card":
+            res.headers["Content-Security-Policy"] = (
+                f"default-src 'self'; script-src {api}; connect-src {api}; frame-ancestors 'none'; base-uri 'none'"
+            )
         return res
+
+    @site.get("/lab/card", response_class=HTMLResponse)
+    def embedded_card(radio: bool = False):
+        if radio:
+            native = (
+                '<fieldset id="size"><legend>Размер</legend>'
+                '<label><input type="radio" name="size" value="B410-29-32" checked>W29</label>'
+                '<label><input type="radio" name="size" value="B410-30-32">W30</label></fieldset>'
+            )
+        else:
+            native = (
+                '<select aria-label="Размер" id="size"><option value="B410-29-32">W29</option>'
+                '<option value="B410-30-32">W30</option></select>'
+            )
+        return (
+            Path("dist/card.html")
+            .read_text()
+            .replace("{{native}}", native)
+            .replace("{{api}}", escape(api))
+        )
 
     @site.api_route("/v1/{path:path}", methods=["GET", "POST", "DELETE", "PUT", "PATCH"])
     async def proxy(req: Request, path: str):

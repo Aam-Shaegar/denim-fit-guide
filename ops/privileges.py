@@ -7,10 +7,10 @@ from fit.settings import database_url
 
 ACCESS = {
     "api": {
-        "SELECT": """migration catalog_mapping showcase office_account shop catalog variant measurement stock replay decision job issue storefront
+        "SELECT": """migration embed_context catalog_mapping showcase office_account shop catalog variant measurement stock replay decision job issue storefront
         access_session staff audit profile reference_item training_input quarantine order_line order_event
         reconciliation history_link rollout scoring_run experiment assignment usage_day""",
-        "INSERT": """catalog_mapping showcase office_account stock replay decision job issue storefront access_session staff audit profile reference_item
+        "INSERT": """embed_context catalog_mapping showcase office_account stock replay decision job issue storefront access_session staff audit profile reference_item
         training_input quarantine order_line order_event reconciliation history_link scoring_run experiment assignment usage_day""",
         "UPDATE": """catalog_mapping showcase office_account stock replay job issue access_session staff profile reference_item order_line
         reconciliation experiment assignment usage_day""",

@@ -12,6 +12,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import type { Shop, Result, Pair, Query } from "./sdk.js";
+import { BrandMark, themeStyle } from "./brand.js";
 import css from "./widget.css";
 
 const zones = ["waist", "inseam", "hip", "rise"] as const;
@@ -78,7 +79,9 @@ function Guide({ zone, focus }: { zone: Zone; focus: (z: Zone) => void }) {
   );
 }
 
-function Summary({ item }: { item: Pair }) {
+function Summary({ item, inch }: { item: Pair; inch: boolean }) {
+  const unit = inch ? " in" : " см";
+  const convert = (n: number) => (inch ? n / 2.54 : n);
   const w = item.waist_delta_cm,
     l = item.inseam_delta_cm;
   return (
@@ -90,27 +93,35 @@ function Summary({ item }: { item: Pair }) {
           : "Пояс " +
             (w > 0 ? "шире" : "уже") +
             " на " +
-            number(Math.abs(w)) +
-            " см"}
+            number(convert(Math.abs(w))) +
+            unit}
       </span>
       <span>
         <MoveVertical size={17} />
-        {l ? "Длина " + delta(l) + " см" : "Длина совпадает"}
+        {l ? "Длина " + delta(convert(l)) + unit : "Длина совпадает"}
       </span>
       {item.hip_delta_cm != null && (
-        <span>По бёдрам {delta(item.hip_delta_cm)} см</span>
+        <span>
+          По бёдрам {delta(convert(item.hip_delta_cm))}
+          {unit}
+        </span>
       )}
       {item.rise_delta_cm != null && (
-        <span>Посадка {delta(item.rise_delta_cm)} см</span>
+        <span>
+          Посадка {delta(convert(item.rise_delta_cm))}
+          {unit}
+        </span>
       )}
     </div>
   );
 }
 
+export class SelectionError extends Error {}
+
 function Widget({ shop }: { shop: Shop }) {
   const [zone, setZone] = useState<Zone>("waist");
   const [showGuide, setShowGuide] = useState(false);
-  const [inch, setInch] = useState(false);
+  const [inch, setInch] = useState(shop.theme?.unit === "in");
   const [values, setValues] = useState({
     waist: "",
     inseam: "",
@@ -289,9 +300,13 @@ function Widget({ shop }: { shop: Shop }) {
       }
       shop.onSelectSku(item.sku, decision);
       setSelected(item.sku);
-    } catch {
+    } catch (issue) {
       if (!control.signal.aborted)
-        setError("Не удалось проверить наличие. Ваш выбор сохранён.");
+        setError(
+          issue instanceof SelectionError
+            ? "Выберите этот размер вручную в карточке товара."
+            : "Не удалось проверить наличие. Ваш выбор сохранён.",
+        );
     } finally {
       if (!control.signal.aborted) setBusy(false);
     }
@@ -303,6 +318,7 @@ function Widget({ shop }: { shop: Shop }) {
     setBusy(true);
     setError("");
     try {
+      if (!shop.onSubscribe) return;
       await shop.onSubscribe(sold);
       if (!control.signal.aborted) setSubscribed(true);
     } catch {
@@ -357,13 +373,18 @@ function Widget({ shop }: { shop: Shop }) {
   const tied = result?.reason === "within_tolerance";
   const first = result?.candidates[0];
   return (
-    <section className="box" aria-label="Подбор размера">
+    <section
+      className={shop.theme ? "box branded" : "box"}
+      aria-label="Подбор размера"
+      style={themeStyle(shop.theme)}
+    >
+      {shop.theme && <BrandMark theme={shop.theme} />}
       {!result ? (
         <form onSubmit={submit}>
           <div className="head">
             <h2>
               <Ruler size={21} />
-              Подобрать размер
+              {shop.theme?.headline ?? "Подобрать размер"}
             </h2>
             <div className="switch" aria-label="Единицы">
               {[false, true].map((n) => (
@@ -378,7 +399,9 @@ function Widget({ shop }: { shop: Shop }) {
               ))}
             </div>
           </div>
-          <p className="intro">Сравните с джинсами, которые хорошо сидят.</p>
+          <p className="intro">
+            {shop.theme?.intro ?? "Сравните с джинсами, которые хорошо сидят."}
+          </p>
           {!!shop.references?.length && (
             <label className="ref">
               Эталон
@@ -476,7 +499,8 @@ function Widget({ shop }: { shop: Shop }) {
             </div>
           )}
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Сравниваем…" : "Сравнить размеры"} <ArrowRight size={18} />
+            {busy ? "Сравниваем…" : (shop.theme?.button ?? "Сравнить размеры")}{" "}
+            <ArrowRight size={18} />
           </button>
           {required && (
             <button
@@ -506,7 +530,8 @@ function Widget({ shop }: { shop: Shop }) {
           {first ? (
             <p>
               {tied ? "Разница в пределах погрешности. " : ""}Допуск пояса ±
-              {number(first.tolerance_cm.waist)} см · {first.source}
+              {number(first.tolerance_cm.waist / factor)} {inch ? "in" : "см"} ·{" "}
+              {first.source}
             </p>
           ) : (
             <p>
@@ -516,16 +541,19 @@ function Widget({ shop }: { shop: Shop }) {
           )}
           {result.candidates.map((item) => (
             <div key={item.sku} className="pair">
-              <Summary item={item} />
+              {shop.theme && <span className="variant-name">{item.size}</span>}
+              <Summary item={item} inch={inch} />
               {sold === item.sku ? (
                 <div className="wait" role="status">
                   {item.size} закончился. Ваш выбор не изменён.
-                  <button disabled={busy || subscribed} onClick={subscribe}>
-                    <Bell size={16} />
-                    {subscribed
-                      ? "Подписка оформлена"
-                      : "Сообщить о поступлении"}
-                  </button>
+                  {shop.onSubscribe && (
+                    <button disabled={busy || subscribed} onClick={subscribe}>
+                      <Bell size={16} />
+                      {subscribed
+                        ? "Подписка оформлена"
+                        : "Сообщить о поступлении"}
+                    </button>
+                  )}
                 </div>
               ) : (
                 <button
@@ -558,9 +586,15 @@ function Widget({ shop }: { shop: Shop }) {
                   : first.stretch > Number(stretch)
                     ? "Ткань тянется сильнее. "
                     : "Ткань тянется слабее. "}
-              {result.method === "measurements" ? "Сравнение по меркам. " : ""}№{" "}
-              {result.decision_id}
+              {result.method === "measurements" ? "Сравнение по меркам. " : ""}
+              {!shop.theme && <>№ {result.decision_id}</>}
             </p>
+          )}
+          {shop.theme && first && result.decision_id !== "preview" && (
+            <details className="ticket">
+              <summary>Номер для поддержки</summary>
+              <code>{result.decision_id}</code>
+            </details>
           )}
         </>
       )}
@@ -571,8 +605,31 @@ function Widget({ shop }: { shop: Shop }) {
       )}
       {(error || result) && (
         <button type="button" className="text manual" onClick={shop.onManual}>
-          К размерной сетке магазина <ChevronRight size={16} />
+          {shop.manualLabel ?? "К размерной сетке магазина"}{" "}
+          <ChevronRight size={16} />
         </button>
+      )}
+      {(shop.theme?.support_url || shop.theme?.privacy_url) && (
+        <footer>
+          {shop.theme.support_url && (
+            <a
+              target="_blank"
+              rel="noopener noreferrer"
+              href={shop.theme.support_url}
+            >
+              Задать вопрос
+            </a>
+          )}
+          {shop.theme.privacy_url && (
+            <a
+              target="_blank"
+              rel="noopener noreferrer"
+              href={shop.theme.privacy_url}
+            >
+              Обработка данных
+            </a>
+          )}
+        </footer>
       )}
     </section>
   );
@@ -580,10 +637,11 @@ function Widget({ shop }: { shop: Shop }) {
 
 export function mount(target: HTMLElement, shop: Shop) {
   const container = target.shadowRoot ?? target.attachShadow({ mode: "open" });
-  const styles = document.createElement("style");
-  styles.textContent = css;
+  const styles = new CSSStyleSheet();
+  styles.replaceSync(css);
+  container.adoptedStyleSheets = [styles];
   const main = document.createElement("div");
-  container.replaceChildren(styles, main);
+  container.replaceChildren(main);
   const root = createRoot(main);
   root.render(<Widget shop={shop} />);
   return () => root.unmount();

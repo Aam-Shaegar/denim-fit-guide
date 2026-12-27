@@ -13,10 +13,20 @@ FROM packages AS model_packages
 RUN --mount=type=cache,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv UV_LINK_MODE=copy UV_HTTP_TIMEOUT=300 uv sync --frozen --no-python-downloads --no-dev --extra model --no-install-package matplotlib --no-install-package pillow
 RUN python -c "from importlib.util import find_spec; from catboost import CatBoostClassifier; assert find_spec('PIL') is None and find_spec('matplotlib') is None"
 
+FROM node:26.3.1-slim@sha256:f9b8bd6c62fcd007c08ce2bb2907485b624b968fd76094445822e0ec14002cf0 AS web_packages
+WORKDIR /client
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --ignore-scripts
+COPY web web
+COPY tsconfig.json ./
+COPY tools/build.mjs tools/
+RUN npm run build
+
 FROM base AS api
 COPY --from=packages /app/.venv .venv
 COPY fit fit
 COPY migrations migrations
+COPY --from=web_packages /client/dist/public dist/public
 COPY ops/__init__.py ops/worker.py ops/tenant.py ops/office.py ops/privileges.py ops/migrate.py ops/billing.py ops/rollout.py ops/
 USER 10001:10001
 CMD ["python","-m","uvicorn","fit.factory:app","--factory","--host","0.0.0.0","--port","8080","--no-access-log"]
@@ -39,15 +49,6 @@ COPY uv.lock ./
 COPY ops/__init__.py ops/artifacts.py ops/weekly.py ops/
 USER 10003:10003
 CMD ["python","-m","ml.train","--out","/output/bundle"]
-
-FROM node:26.3.1-slim@sha256:f9b8bd6c62fcd007c08ce2bb2907485b624b968fd76094445822e0ec14002cf0 AS web_packages
-WORKDIR /client
-COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --ignore-scripts
-COPY web web
-COPY tsconfig.json ./
-COPY tools/build.mjs tools/
-RUN npm run build
 
 FROM scratch AS client
 COPY --from=web_packages /client/dist/client/ /

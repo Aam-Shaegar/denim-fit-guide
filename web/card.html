@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Проверка виджета в карточке</title>
+    <link rel="stylesheet" href="/shop.css" />
+    <link rel="stylesheet" href="/card.css" />
+  </head>
+  <body>
+    <main class="test-card">
+      <a href="/">Вернуться на витрину</a>
+      <div>
+        <img alt="Прямые синие джинсы" src="/denim.svg" />
+        <div>
+          <p>Проверка подключения · B-410-blue</p>
+          <h1>Прямые джинсы</h1>
+          <p>Размер на сайте магазина</p>
+          {{native}}
+        </div>
+      </div>
+      <script
+        async
+        src="{{api}}/public/embed.js"
+        data-style="B-410-blue"
+        data-select="size"
+      ></script>
+      <nav aria-label="Варианты подключения">
+        <a href="/lab/card">Список размеров</a
+        ><a href="/lab/card?radio=true">Кнопки выбора</a>
+      </nav>
+    </main>
+  </body>
+</html>

@@ -1,4 +1,5 @@
 import { chromium, webkit } from "playwright";
+import { checkEmbed } from "./embed.mjs";
 import { AxeBuilder } from "@axe-core/playwright";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
@@ -555,6 +556,8 @@ try {
       "page views",
     );
   }
+  await checkEmbed({ page, context, origin, shot, accessibility, reset });
+  assert.deepEqual(faults, []);
 } finally {
   await browser.close();
 }

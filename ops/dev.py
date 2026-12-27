@@ -11,6 +11,7 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from time import sleep
 
+from cryptography.fernet import Fernet
 from psycopg.conninfo import make_conninfo
 
 from fit.factory import config
@@ -31,18 +32,21 @@ def setup(state: Path, origin: str):
         TF_DIRECTORY=str(state / "objects"),
         TF_ORIGIN=origin,
     )
-    if not secrets_path.exists():
-        secrets_path.write_text(
-            json.dumps(
-                {
-                    "sample": {
-                        "integration_key": secrets.token_urlsafe(36),
-                        "event_key": secrets.token_urlsafe(36),
-                    }
-                }
-            )
-        )
-        secrets_path.chmod(0o600)
+    if secrets_path.exists():
+        shops = json.loads(secrets_path.read_text())
+    else:
+        shops = {
+            "sample": {
+                "integration_key": secrets.token_urlsafe(36),
+                "event_key": secrets.token_urlsafe(36),
+            }
+        }
+    site = os.environ["TF_API"]
+    shops["sample"].update(office_origin=site)
+    shops["sample"].setdefault("office_key", Fernet.generate_key().decode())
+    with tempfile.NamedTemporaryFile(dir=state, delete=False, mode="w") as private:
+        json.dump(shops, private)
+    os.replace(private.name, secrets_path)
     database, _, files = config()
     migrate(os.environ["DATABASE_URL"])
     with database.pool:
@@ -51,7 +55,8 @@ def setup(state: Path, origin: str):
                 "INSERT INTO shop(shop,next_version) VALUES('sample',17) ON CONFLICT DO NOTHING"
             )
             conn.execute(
-                "INSERT INTO storefront VALUES ('sample',%s) ON CONFLICT DO NOTHING", (origin,)
+                "INSERT INTO storefront VALUES ('sample',%s),('sample',%s) ON CONFLICT DO NOTHING",
+                (origin, site),
             )
             conn.execute(
                 "INSERT INTO stock(shop,sku,quantity) VALUES ('sample','B410-29-32',6),('sample','B410-30-32',4) ON CONFLICT DO NOTHING"

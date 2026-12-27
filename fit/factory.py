@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from fastapi.staticfiles import StaticFiles
 from psycopg import OperationalError
 from psycopg_pool import PoolTimeout
 
@@ -99,10 +100,13 @@ def app():
         except (OperationalError, PoolTimeout) as e:
             raise Unavailable("database") from e
 
-    return create_app(
+    server = create_app(
         access,
         Recommend(database.transaction, scorers),
         ImportCatalog(database.transaction, store),
         resources,
         ready,
     )
+    if Path("dist/public").is_dir():
+        server.mount("/public", StaticFiles(directory="dist/public"))
+    return server

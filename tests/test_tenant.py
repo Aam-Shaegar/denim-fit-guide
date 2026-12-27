@@ -2,6 +2,7 @@ import json
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
+from secrets import token_hex
 from uuid import uuid4
 
 import pytest
@@ -9,10 +10,11 @@ from psycopg import errors, sql
 
 from fit.domain.outcomes import OrderEvent
 from fit.repository.pg import PgUnit
-from fit.service.access import Access
+from fit.service.access import Access, Credentials
 from fit.service.analytics import Analytics
 from fit.service.cases import ImportCatalog, Recommend
 from fit.service.catalog import CatalogWorker
+from fit.service.embed import Embed
 from fit.service.monitoring import Monitoring
 from fit.service.people import People, QualityPage
 from fit.service.ports import Actor, Forbidden
@@ -112,7 +114,7 @@ def test_runtime_roles(grid, files):
         with tx(replace(SYSTEM, shop="alt")):
             assert not conn.execute("SELECT * FROM office_account").fetchall()
             assert not conn.execute("SELECT * FROM showcase").fetchall()
-        use = Access(tx, {})
+        use = Access(tx, {"sample": Credentials(token_hex(32), token_hex(32))})
         session = use.issue(SYSTEM, "test", ORIGIN)
         actor = Actor("sample", session["session_id"], "test", "shopper", True)
         Analytics(tx).visit(actor)
@@ -170,13 +172,20 @@ def test_runtime_roles(grid, files):
             assert unit.inventory.recent()[0]["stock_applied"] == 1
             unit.inventory.activate("c17")
             assert unit.inventory.mapping() == {"columns": {}, "constants": {}}
+            unit.showcase.publish(1, {"name": "demo"})
+        guest = Embed(use)
+        guest.check_origin("sample", ORIGIN)
+        opened = guest.start("sample", ORIGIN, "B-410-blue")
+        card = use.authenticate(opened["session"]["access_token"], ORIGIN)
+        assert guest.compare(card, "control", anna())["status"] == "compare"
+        assert guest.available(card, "B410-30-32")
+        use.close(card)
         with tx(replace(SYSTEM, shop="alt")) as unit:
             assert not unit.catalog.snapshot("B-410-blue").items
             assert unit.inventory.mapping() is None
 
 
 def test_factor_and_inference_credentials_are_scoped(tmp_path, monkeypatch):
-    from secrets import token_hex
 
     import pyotp
 
