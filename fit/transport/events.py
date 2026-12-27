@@ -2,7 +2,7 @@ from datetime import date
 from typing import Annotated, Literal, Self
 
 from fastapi import Depends, FastAPI, Header, Request
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import AwareDatetime, Field, StrictBool, model_validator
 
 from fit.domain.outcomes import OrderEvent
 from fit.service.access import Access
@@ -42,9 +42,9 @@ class Event(Input):
         Field(default_factory=dict)
     )
     corrects: Identifier | None = None
-    new_customer: bool | None = None
-    new_collection: bool | None = None
-    voluntary_pair: bool = False
+    new_customer: StrictBool | None = None
+    new_collection: StrictBool | None = None
+    voluntary_pair: StrictBool = False
 
     @model_validator(mode="after")
     def shape(self) -> Self:
@@ -69,7 +69,7 @@ class Event(Input):
 class Reconcile(Input):
     day: date
     delivered: int = Field(ge=0, le=1_000_000_000)
-    complete: bool
+    complete: StrictBool
 
 
 def register_events(app: FastAPI, access: Access, merchant):

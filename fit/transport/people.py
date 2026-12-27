@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 
 from fastapi import Body, Depends, FastAPI
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from fit.domain.fit import SizeError
 from fit.service.access import Access
@@ -16,9 +16,9 @@ class StaffLogin(SessionRequest):
 
 
 class Consent(Input):
-    store: bool
-    history: bool = False
-    training: bool = False
+    store: StrictBool
+    history: StrictBool = False
+    training: StrictBool = False
 
 
 class Item(Input):
@@ -30,8 +30,8 @@ class Item(Input):
 
 class Setting(Input):
     revision: int = Field(ge=1)
-    enabled: bool
-    integration_enabled: bool
+    enabled: StrictBool
+    integration_enabled: StrictBool
     retention_days: int = Field(ge=1, le=365)
 
 
@@ -39,7 +39,7 @@ class Domain(Input):
     origin: str = Field(
         pattern=r"^https://[a-z0-9][a-z0-9.-]*[a-z0-9](?::[0-9]{1,5})?$", max_length=250
     )
-    active: bool
+    active: StrictBool
 
 
 class Grant(Input):
@@ -54,12 +54,12 @@ class Task(Input):
 
 class Verification(Input):
     version: Identifier
-    checked: bool
+    checked: StrictBool
 
 
 class Isolation(Input):
     batch: str = Field(min_length=1, max_length=100)
-    active: bool
+    active: StrictBool
 
 
 def register_people(app: FastAPI, access: Access, visitor, merchant, imports: ImportCatalog):

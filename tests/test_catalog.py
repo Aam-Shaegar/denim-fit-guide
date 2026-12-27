@@ -148,3 +148,26 @@ def test_scoped_rls_and_constraints(grid):
             conn.execute("SELECT set_config('app.shop','alt',true)")
             assert conn.execute("SELECT shop FROM shop").fetchall() == [{"shop": "alt"}]
             assert conn.execute("SELECT count(*) AS n FROM variant").fetchone()["n"] == 0
+
+
+def test_catalog_illegal_controls_and_ambiguous_grid(database, files):
+    header, line, other, retained = sample().decode().splitlines()
+    variants = [
+        line.replace("B04", "bad\x00batch"),
+        line.replace("B-410-blue", "path/part"),
+        line.replace("straight", "    "),
+        line.replace("straight", "unknown"),
+        line.replace("37.5", "1e-2"),
+    ]
+    content = "\n".join([header, *variants, retained]).encode()
+    items, errors = parse("sample", content)
+    assert [v.sku for v in items] == ["A205-29-32"]
+    assert len(errors) == len(variants) and all("\x00" not in p.batch for p in errors)
+    ImportCatalog(database.transaction, files).execute(SYSTEM, content)
+    assert CatalogWorker(database.transaction, files).run(WORKER)
+    with database.transaction(SHOPPER) as tx:
+        assert tx.catalog.snapshot("A-205").items
+    for changed in (other.replace(";B;W/L", ";A;W/L"), other.replace(";blue;", ";red;")):
+        items, errors = parse("sample", "\n".join([header, line, changed, retained]).encode())
+        assert len(items) == 1 and len(errors) == 2
+        assert {e.reason for e in errors} == {"ambiguous_style"}

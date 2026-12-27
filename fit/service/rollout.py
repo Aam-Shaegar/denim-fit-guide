@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from time import perf_counter
 
-from fit.domain.features import Features
+from fit.domain.features import MAX_CANDIDATES, Features
 from fit.domain.fit import FitScore
 from fit.service.ports import Actor, FitScorer, Unavailable
 
@@ -47,6 +47,8 @@ def evaluate(
 ):
     start = perf_counter()
     try:
+        if len(features) > MAX_CANDIDATES:
+            raise Unavailable("grid_limit")
         if not scorer:
             raise Unavailable("model_offline")
         prediction = scorer.score_batch(features, release.version)

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import StrEnum
 from math import isfinite
 from typing import Literal
@@ -27,10 +27,16 @@ def millimetres(value: str | float | Decimal, unit: str) -> int:
     factor = {"mm": 1, "cm": 10, "in": Decimal("25.4")}.get(unit)
     if factor is None:
         raise SizeError("unit")
-    length = Decimal(str(value))
+    try:
+        length = Decimal(str(value))
+    except InvalidOperation as error:
+        raise SizeError("length") from error
     if not length.is_finite() or not 0 < length <= 2000:
         raise SizeError("length")
-    return int((length * factor).to_integral_value(rounding=ROUND_HALF_UP))
+    rounded = int((length * factor).to_integral_value(rounding=ROUND_HALF_UP))
+    if not 1 <= rounded <= 2000:
+        raise SizeError("length")
+    return rounded
 
 
 @dataclass(frozen=True)
@@ -57,6 +63,8 @@ class Measurement:
     source: str = "customer"
 
     def __post_init__(self):
+        if not isinstance(self.zone, Zone) or not isinstance(self.method, Method):
+            raise SizeError("method")
         if type(self.mm) is not int or not 1 <= self.mm <= 2000:
             raise SizeError("length")
         if type(self.tolerance) is not int or not 0 <= self.tolerance <= 50:
@@ -77,9 +85,15 @@ class Garment:
     def __post_init__(self):
         for zone in Zone:
             item = getattr(self, zone)
-            if item is not None and item.zone != zone:
+            if item is None and zone in (Zone.RISE, Zone.HIP):
+                continue
+            if not isinstance(item, Measurement) or item.zone != zone:
                 raise SizeError("zone")
-        if self.stretch is not None and not 0 <= self.stretch <= 100:
+        if self.cut not in ("slim", "tapered", "straight", "wide"):
+            raise SizeError("cut")
+        if self.stretch is not None and (
+            type(self.stretch) is not int or not 0 <= self.stretch <= 100
+        ):
             raise SizeError("stretch")
 
     def comparable(self) -> bool:
@@ -110,6 +124,14 @@ class Request:
     reference: Garment
     preference: Literal["same", "looser", "closer"] = "same"
     allow_partial: bool = False
+
+    def __post_init__(self):
+        if (
+            not self.style_id.strip()
+            or self.preference not in ("same", "looser", "closer")
+            or type(self.allow_partial) is not bool
+        ):
+            raise SizeError("request")
 
 
 @dataclass(frozen=True)

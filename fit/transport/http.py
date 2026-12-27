@@ -74,9 +74,7 @@ def create_app(
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
-        return JSONResponse(
-            {"code": "invalid_request", "fields": [list(e["loc"]) for e in exc.errors()]}, 422
-        )
+        return JSONResponse({"code": "invalid_request"}, 422)
 
     errors = {
         Forbidden: 403,

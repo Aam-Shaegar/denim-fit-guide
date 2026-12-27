@@ -14,7 +14,7 @@ import catboost
 import numpy as np
 from catboost import CatBoostClassifier
 
-from fit.domain.features import SCHEMA
+from fit.domain.features import MAX_CANDIDATES, SCHEMA
 from fit.domain.fit import FitPolicy, Zone, indistinguishable
 from ml.dataset import CUTS, Example, dumps, read, split, synthetic
 from ml.scoring import LABELS, Bundle, file_digest, prior, raw, softmax
@@ -182,8 +182,8 @@ def grid_decision(choices, scores):
 def full_coverage(bundle, requests):
     flat = [feature for batch in requests.values() for feature in batch]
     scores = []
-    for i in range(0, len(flat), 200):
-        scores.extend(bundle.score(flat[i : i + 200]))
+    for i in range(0, len(flat), MAX_CANDIDATES):
+        scores.extend(bundle.score(flat[i : i + MAX_CANDIDATES]))
     offset = 0
     by_brand = defaultdict(list)
     for choices in requests.values():

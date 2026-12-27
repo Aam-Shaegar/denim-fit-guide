@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from random import Random
 
-from fit.domain.features import FeatureBuilder, Features
+from fit.domain.features import MAX_CANDIDATES, FeatureBuilder, Features
 from fit.domain.fit import FitPolicy, Garment, Measurement, Request, Variant, VariantKey, Zone
 from fit.domain.outcomes import OutcomeBuilder
 from fit.service.people import TrainingEligibility
@@ -58,7 +58,7 @@ class Example:
         if self.candidates and (
             not self.request
             or self.features not in self.candidates
-            or len(self.candidates) > 200
+            or len(self.candidates) > MAX_CANDIDATES
             or len({v.sku for v in self.candidates}) != len(self.candidates)
             or any(
                 (v.style, v.brand) != (self.features.style, self.features.brand)
@@ -129,7 +129,7 @@ def snapshot(
                 o.line_id in paired,
                 purchase.new_collection if purchase else None,
                 code(o.decision_id),
-                candidates if len(candidates) <= 200 else (),
+                candidates if len(candidates) <= MAX_CANDIDATES else (),
             )
         )
     return sorted(examples, key=lambda r: (r.when, r.chain, r.features.sku))

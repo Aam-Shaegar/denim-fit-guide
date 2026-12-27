@@ -2,9 +2,8 @@ import csv
 import hashlib
 import io
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
-from decimal import InvalidOperation
 
 from fit.domain.fit import (
     Garment,
@@ -22,15 +21,22 @@ FIELDS = "sku;style_id;color;batch;size;brand;scale;region;cut;stretch;waist;ins
 
 
 def parse_row(shop: str, r: dict[str, str]) -> Variant:
-    if None in r or None in r.values() or any(len(x) > 100 for x in r.values()):
+    if (
+        None in r
+        or None in r.values()
+        or any(len(x) > 100 or not x.isprintable() or x != x.strip() for x in r.values())
+    ):
         raise SizeError("columns")
-    if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", r["sku"]):
-        raise SizeError("sku")
+    for name in ("sku", "style_id"):
+        if r[name] in (".", "..") or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", r[name]):
+            raise SizeError(name)
     key = VariantKey(shop, r["style_id"], r["color"], r["batch"], r["size"])
     zones = {}
     for z in Zone:
         if not r[z] and z in (Zone.RISE, Zone.HIP):
             continue
+        if not re.fullmatch(r"[0-9]+(?:[.,][0-9]+)?", r[z]):
+            raise SizeError("length")
         zones[z] = Measurement(
             z,
             millimetres(r[z].replace(",", "."), r["unit"]),
@@ -39,8 +45,6 @@ def parse_row(shop: str, r: dict[str, str]) -> Variant:
             r["source"],
         )
     garment = Garment(**zones, cut=r["cut"], stretch=int(r["stretch"]) if r["stretch"] else None)
-    if not garment.cut:
-        raise SizeError("cut")
     return Variant(
         key,
         r["sku"],
@@ -67,17 +71,31 @@ def parse(shop: str, content: bytes) -> tuple[list[Variant], list[Problem]]:
         for n, r in enumerate(reader, 2):
             try:
                 rows.append((n, parse_row(shop, r)))
-            except (ValueError, InvalidOperation) as e:
+            except ValueError as e:
                 reason = str(e) if isinstance(e, SizeError) else "invalid_value"
-                errors.append(Problem(n, (r.get("batch") or "")[:100], reason))
+                batch = r.get("batch") or ""
+                errors.append(
+                    Problem(
+                        n,
+                        batch
+                        if batch.isprintable() and len(batch) <= 100 and batch == batch.strip()
+                        else "",
+                        reason,
+                    )
+                )
     except csv.Error, UnicodeError:
         return [], [Problem(1, "", "file")]
     keys = Counter(v.key for _, v in rows)
     skus = Counter(v.sku for _, v in rows)
+    identities = defaultdict(set)
+    for _, v in rows:
+        identities[v.key.style_id].add((v.brand, v.key.color))
     good = []
     for n, v in rows:
         if keys[v.key] > 1 or skus[v.sku] > 1:
             errors.append(Problem(n, v.key.batch, "duplicate"))
+        elif len(identities[v.key.style_id]) != 1:
+            errors.append(Problem(n, v.key.batch, "ambiguous_style"))
         else:
             good.append(v)
     return good, errors or ([] if good else [Problem(1, "", "empty")])

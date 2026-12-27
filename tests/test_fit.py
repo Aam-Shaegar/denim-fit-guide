@@ -97,3 +97,17 @@ def test_independent_repeat_measurement():
         audit(rows[:-1])
     with pytest.raises(ValueError):
         audit([*rows, rows[0]])
+
+
+def test_invalid_garment_and_units():
+    for value in (None, "", "abc", "inf", "0.001", "200.10", "-0.1"):
+        with pytest.raises(SizeError):
+            millimetres(value, "cm")
+    for field in ("waist", "inseam"):
+        with pytest.raises(SizeError):
+            replace(pair(), **{field: None})
+    for stretch in (False, 1.2, 101, -1):
+        with pytest.raises(SizeError):
+            replace(pair(), stretch=stretch)
+    with pytest.raises(SizeError):
+        replace(anna(), preference="ignored")

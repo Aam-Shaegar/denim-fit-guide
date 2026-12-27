@@ -4,6 +4,7 @@ from math import isfinite
 from fit.domain.fit import Compared, Request, Zone
 
 SCHEMA = "jeans-1"
+MAX_CANDIDATES = 200
 CROPS = ("slim", "tapered", "straight", "wide", "other")
 
 
@@ -94,8 +95,8 @@ class FeatureBuilder:
             {k.value: v.delta for k, v in item.zones.items()},
             {k.value: v.tolerance for k, v in item.zones.items()},
             {"looser": 10, "closer": -10, "same": 0}[request.preference],
-            CROPS.index(pair.cut if pair.cut in CROPS else "other"),
-            CROPS.index(ref.cut if ref.cut in CROPS else "other"),
+            CROPS.index(pair.cut),
+            CROPS.index(ref.cut),
             pair.stretch if pair.stretch is not None else -1,
             ref.stretch if ref.stretch is not None else -1,
             hip_shift,

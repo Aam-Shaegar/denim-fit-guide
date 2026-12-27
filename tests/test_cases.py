@@ -135,3 +135,15 @@ def test_dependency_direction():
                 else:
                     continue
                 assert not any(n == d or n.startswith(d + ".") for n in names for d in denied), path
+
+
+def test_grid_limit_without_truncating_geometry():
+    from fit.domain.features import MAX_CANDIDATES
+
+    store = Memory()
+    store.snap = Snapshot(
+        "c18", [jeans(340, str(i + 40)) for i in range(MAX_CANDIDATES)] + [jeans()]
+    )
+    res = Recommend(store.transaction, {"sample": Reverse()}).execute(SHOPPER, "large", anna())
+    assert res["fallback"] == "grid_limit" and res["method"] == "measurements"
+    assert res["candidates"][0]["sku"] == jeans().sku

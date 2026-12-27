@@ -1,12 +1,19 @@
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from fit.domain.fit import Garment, Measurement, Request, Zone, millimetres
 
 
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    @field_validator("*")
+    @classmethod
+    def printable(cls, value):
+        if isinstance(value, str) and not value.isprintable():
+            raise ValueError("control_character")
+        return value
 
 
 type Identifier = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_.-]{1,80}$")]
@@ -52,7 +59,7 @@ class Recommendation(Input):
     style_id: Identifier
     reference: Reference
     preference: Literal["same", "looser", "closer"] = "same"
-    allow_partial: bool = False
+    allow_partial: StrictBool = False
     session_id: Identifier
 
     def request(self) -> Request:

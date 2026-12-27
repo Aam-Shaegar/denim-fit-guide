@@ -100,3 +100,16 @@ def test_schema_file():
     from ops.schema import schema
 
     assert Path("docs/api/openapi.json").read_text() == schema()
+
+
+def test_reject_unsafe_fields_and_coercion(api):
+    c, h = api.client, api.headers
+    invalid = c.post(PATH, json=RAW | {"private-extra-field": "unknown"}, headers=h)
+    assert invalid.status_code == 422 and "private-extra-field" not in invalid.text
+    for bad in ({"allow_partial": "true"}, {"allow_partial": 1}):
+        assert c.post(PATH, json=RAW | bad, headers=h).status_code == 422
+    assert c.put("/v1/profile/consent", json={"store": "yes"}, headers=h).status_code == 422
+    bad = {"label": "a\x00b", "reference": RAW["reference"]}
+    assert c.put("/v1/profile/items", json=bad, headers=h).status_code == 422
+    with api.db.pool.connection() as conn:
+        assert not conn.execute("SELECT * FROM profile").fetchall()

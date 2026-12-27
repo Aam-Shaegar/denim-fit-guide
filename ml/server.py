@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from fit.domain.features import SCHEMA, Features
+from fit.domain.features import MAX_CANDIDATES, SCHEMA, Features
 from fit.domain.fit import FitPolicy, FitScore
 from ml.scoring import Bundle, file_digest
 
@@ -18,7 +18,7 @@ class Batch(BaseModel):
     schema_id: str
     policy: str
     version: str
-    items: list[Features] = Field(min_length=1, max_length=200)
+    items: list[Features] = Field(min_length=1, max_length=MAX_CANDIDATES)
 
 
 class Response(BaseModel):
