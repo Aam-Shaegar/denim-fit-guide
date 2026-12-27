@@ -47,6 +47,12 @@ const reasons: Record<string, string> = {
   office_domain: "Адрес кабинета нельзя отключить на этой странице.",
   role: "Ваша роль не позволяет выполнить эту операцию.",
   experiment: "Дождитесь завершения активного эксперимента.",
+  preview_required:
+    "Проверьте сохранённое оформление на карточке с доступным размером.",
+  disabled: "Для показа подтвердите включение подбора.",
+  domain_required: "Добавьте адрес сайта магазина и проверьте адрес кабинета.",
+  no_previous: "Пока нет предыдущего оформления.",
+  unpublished: "Сначала опубликуйте оформление.",
   office_busy: "Сейчас много входов. Повторите через несколько секунд.",
 };
 
@@ -196,4 +202,9 @@ export type Company = {
   health?: Model["Health"];
 };
 export type Control = Actions &
-  Company & { problem: string; identity: Identity };
+  Company & {
+    problem: string;
+    identity: Identity;
+    pending: (active: boolean) => void;
+    refresh: () => Promise<void>;
+  };

@@ -15,6 +15,8 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  Palette,
+  Braces,
   RefreshCw,
   Settings2,
   Users,
@@ -25,6 +27,8 @@ import { HealthPanel, Workspace } from "../portal.js";
 import { Comparison, Pilot, type Economics } from "../analytics.js";
 import { ApiError, type DenimClient } from "../sdk.js";
 import { Journal, Preferences, Team } from "./settings.js";
+import { Branding } from "./branding.js";
+import { Installation, showing } from "./installation.js";
 import { Pattern } from "./pattern.js";
 import {
   Alert,
@@ -40,6 +44,8 @@ import {
 
 const pages = {
   home: ["Обзор", House],
+  appearance: ["Оформление", Palette],
+  install: ["Подключение", Braces],
   team: ["Команда", Users],
   options: ["Настройки", Settings2],
   analytics: ["Эксперименты", ChartNoAxesCombined],
@@ -51,7 +57,7 @@ type Page = keyof typeof pages;
 type Navigate = (page: Page) => void;
 type Group = [string, Page[]];
 const adminMenu: Group[] = [
-  ["Магазин", ["home", "team", "options"]],
+  ["Магазин", ["home", "appearance", "install", "team", "options"]],
   ["Контроль", ["analytics", "health", "log"]],
 ];
 
@@ -61,17 +67,30 @@ function Overview({
   accounts,
   go,
 }: Control & { go: Navigate }) {
-  const shown = Boolean(
-    status.visible &&
-    status.enabled &&
-    !status.experiment &&
-    status.domains.length,
-  );
+  const routes = (items: [string, boolean, Page][]) =>
+    items.map(([label, ready, key]) => (
+      <button key={label} className="route-row" onClick={() => go(key)}>
+        {ready ? (
+          <CircleCheck className="positive" aria-label="Готово" size={20} />
+        ) : (
+          <CircleDashed size={20} />
+        )}
+        <span>{label}</span>
+        <ChevronRight size={18} />
+      </button>
+    ));
+  const shown = showing(status);
   const items: [string, boolean, Page][] = [
+    ["Сохранить оформление", Boolean(status.draft), "appearance"],
     ["Указать адрес витрины", status.domains.length > 0, "options"],
+    ["Проверить подбор на товаре", status.verified, "appearance"],
+    ["Опубликовать виджет", shown, "install"],
+  ];
+  const checks: [string, boolean, Page][] = [
     [
-      "Добавить сотрудников",
-      accounts.members.filter((x) => x.state === "active").length >= 2,
+      "Назначить второго администратора",
+      accounts.members.filter((x) => x.state === "active" && x.role === "admin")
+        .length >= 2,
       "team",
     ],
     ["Проверить приём данных", Boolean(health?.source.current), "health"],
@@ -112,9 +131,15 @@ function Overview({
           </p>
           <button
             className="btn pale"
-            onClick={() => go(shown ? "health" : "options")}
+            onClick={() =>
+              go(
+                shown
+                  ? "install"
+                  : (items.find(([, done]) => !done)?.[2] ?? "install"),
+              )
+            }
           >
-            {shown ? "Состояние сервиса" : "Настроить компанию"}
+            {shown ? "Код подключения" : "Продолжить настройку"}
             <ArrowRight size={17} />
           </button>
         </div>
@@ -132,24 +157,13 @@ function Overview({
       <div className="two-col">
         <section className="panel">
           <div className="line">
-            <h2>Проверка настройки</h2>
+            <h2>
+              План запуска · {items.filter(([, done]) => done).length} из{" "}
+              {items.length}
+            </h2>
             <BadgeCheck size={21} />
           </div>
-          {items.map(([label, ready, key]) => (
-            <button key={key} className="route-row" onClick={() => go(key)}>
-              {ready ? (
-                <CircleCheck
-                  className="positive"
-                  aria-label="Готово"
-                  size={20}
-                />
-              ) : (
-                <CircleDashed size={20} />
-              )}
-              <span>{label}</span>
-              <ChevronRight size={18} />
-            </button>
-          ))}
+          {routes(items)}
         </section>
         <section className="panel">
           <div className="line">
@@ -174,6 +188,7 @@ function Overview({
               <dd>{status.experiment ? "Идёт набор" : "Нет набора"}</dd>
             </div>
           </dl>
+          {routes(checks)}
           <button className="link" onClick={() => go("log")}>
             Открыть журнал <ArrowRight size={16} />
           </button>
@@ -254,6 +269,21 @@ export function Desk({ identity, client, quit, notice }: OfficeProps) {
   const [menu, setMenu] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const lock = useRef(false);
+  const [dirty, pending] = useState(false);
+  const leave = () =>
+    !dirty ||
+    window.confirm(
+      "Есть несохранённые изменения. Покинуть страницу и потерять их?",
+    );
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const main = useRef<HTMLElement>(null);
 
   const toggle = useRef<HTMLButtonElement>(null);
@@ -337,11 +367,12 @@ export function Desk({ identity, client, quit, notice }: OfficeProps) {
       (company?.status.draft?.name ?? "Denim Fit Guide");
   }, [company, page]);
   const go: Navigate = (next) => {
-    if (busy) return;
+    if (busy || (page !== next && !leave())) return;
     setMenu(false);
     setProblem("");
     setNote("");
     if (page !== next) {
+      pending(false);
       previous.current = false;
       setPage(next);
       window.scrollTo(0, 0);
@@ -350,6 +381,7 @@ export function Desk({ identity, client, quit, notice }: OfficeProps) {
   };
   async function update() {
     await reload();
+    pending(false);
     setRefresh((n) => n + 1);
   }
 
@@ -368,7 +400,26 @@ export function Desk({ identity, client, quit, notice }: OfficeProps) {
           Повторить загрузку
         </button>
       );
-    const props = { ...company, identity, client, run, busy, problem };
+    const props = {
+      ...company,
+      identity,
+      client,
+      run,
+      busy,
+      problem,
+      pending,
+      refresh: reload,
+    };
+    if (page === "appearance")
+      return <Branding {...props} open={() => go("install")} />;
+    if (page === "install")
+      return (
+        <Installation
+          {...props}
+          edit={() => go("appearance")}
+          options={() => go("options")}
+        />
+      );
     if (page === "home") return <Overview {...props} go={go} />;
     if (page === "team") return <Team {...props} />;
     if (page === "options") return <Preferences {...props} />;
@@ -461,7 +512,9 @@ export function Desk({ identity, client, quit, notice }: OfficeProps) {
             className="icon-btn"
             aria-label="Выйти из кабинета"
             title="Выйти"
-            onClick={() => run(quit)}
+            onClick={() => {
+              if (leave()) void run(quit);
+            }}
           >
             <LogOut size={18} />
           </button>
@@ -490,7 +543,9 @@ export function Desk({ identity, client, quit, notice }: OfficeProps) {
               aria-label="Обновить данные"
               title="Обновить данные"
               disabled={busy}
-              onClick={() => run(update)}
+              onClick={() => {
+                if (leave()) void run(update);
+              }}
             >
               <RefreshCw className={busy ? "spin" : ""} size={17} />
             </button>

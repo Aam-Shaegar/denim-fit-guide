@@ -118,7 +118,7 @@ function Summary({ item, inch }: { item: Pair; inch: boolean }) {
 
 export class SelectionError extends Error {}
 
-function Widget({ shop }: { shop: Shop }) {
+export function Widget({ shop }: { shop: Shop }) {
   const [zone, setZone] = useState<Zone>("waist");
   const [showGuide, setShowGuide] = useState(false);
   const [inch, setInch] = useState(shop.theme?.unit === "in");
@@ -635,14 +635,18 @@ function Widget({ shop }: { shop: Shop }) {
   );
 }
 
-export function mount(target: HTMLElement, shop: Shop) {
+export function surface(target: HTMLElement) {
   const container = target.shadowRoot ?? target.attachShadow({ mode: "open" });
   const styles = new CSSStyleSheet();
   styles.replaceSync(css);
   container.adoptedStyleSheets = [styles];
   const main = document.createElement("div");
   container.replaceChildren(main);
-  const root = createRoot(main);
+  return main;
+}
+
+export function mount(target: HTMLElement, shop: Shop) {
+  const root = createRoot(surface(target));
   root.render(<Widget shop={shop} />);
   return () => root.unmount();
 }

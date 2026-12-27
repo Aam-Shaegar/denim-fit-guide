@@ -1,5 +1,6 @@
 @import "@fontsource-variable/onest";
 @import "../portal.css";
+@import "./design.css";
 :root {
   --ink: #19273e;
   --muted: #607084;
