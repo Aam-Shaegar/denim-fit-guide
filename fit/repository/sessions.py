@@ -1,3 +1,5 @@
+from psycopg.errors import ForeignKeyViolation
+
 from fit.service.access import RateLimit
 from fit.service.ports import Actor, Forbidden
 
@@ -8,11 +10,15 @@ class PgSessions:
         self.shop = actor.shop
 
     def create(self, session: Actor, origin: str, digest: str):
-        result = self.db.execute(
-            """INSERT INTO access_session(shop,session_id,origin,owner_id,role,token_hash)
-            SELECT shop,%s,origin,%s,%s,%s FROM storefront JOIN shop USING(shop) WHERE shop=%s AND origin=%s AND NOT suspended""",
-            (session.session, session.owner, session.role, digest, self.shop, origin),
-        )
+        try:
+            result = self.db.execute(
+                """INSERT INTO access_session(shop,session_id,origin,owner_id,role,token_hash)
+                SELECT s.shop,%s,f.origin,%s,%s,%s FROM storefront f JOIN shop s USING(shop)
+                WHERE s.shop=%s AND f.origin=%s AND NOT s.suspended FOR SHARE OF s""",
+                (session.session, session.owner, session.role, digest, self.shop, origin),
+            )
+        except ForeignKeyViolation as exc:
+            raise Forbidden("storefront") from exc
         if not result.rowcount:
             raise Forbidden("storefront")
 
@@ -67,6 +73,8 @@ class PgSessions:
         return row["role"]
 
     def integration(self) -> bool:
-        return self.db.execute(
-            "SELECT integration_enabled FROM shop WHERE shop=%s", (self.shop,)
-        ).fetchone()["integration_enabled"]
+        row = self.db.execute(
+            "SELECT integration_enabled FROM shop WHERE shop=%s AND NOT suspended FOR SHARE",
+            (self.shop,),
+        ).fetchone()
+        return bool(row and row["integration_enabled"])

@@ -83,7 +83,7 @@ class People:
 
     def delete(self, actor: Actor):
         actor.allow("shopper")
-        with self.transactions(actor) as tx:
+        with self.transactions(actor, revoking=True) as tx:
             tx.profiles.forget()
 
     def training(self, actor: Actor) -> list[dict]:

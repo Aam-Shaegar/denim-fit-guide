@@ -8,6 +8,7 @@ from fit.domain.experiment import group
 from fit.domain.features import FeatureBuilder
 from fit.domain.fit import Compared, FitPolicy, Request
 from fit.domain.outcomes import OrderEvent
+from fit.service.access import require_integration
 from fit.service.ports import Actor, BlobStore, FitScorer, Forbidden, Transactions
 from fit.service.rollout import evaluate
 
@@ -127,6 +128,8 @@ class ImportCatalog:
         key = f"{actor.shop}/incoming/{digest}"
         self.store.put(key, content)
         with self.transactions(actor) as tx:
+            if actor.role == "integration":
+                require_integration(tx.sessions)
             return tx.catalog.enqueue(digest, key)
 
 
@@ -137,6 +140,7 @@ class RecordOrderEvent:
     def execute(self, actor: Actor, event: OrderEvent) -> bool:
         actor.allow("integration")
         with self.transactions(actor) as tx:
+            require_integration(tx.sessions)
             return tx.events.record(event)
 
 
@@ -149,6 +153,7 @@ def select(transactions: Transactions, actor: Actor, sku: str) -> bool:
 def stock_update(transactions: Transactions, actor: Actor, sku: str, quantity: int, observed_at):
     actor.allow("integration")
     with transactions(actor) as tx:
+        require_integration(tx.sessions)
         tx.stock.update(sku, quantity, observed_at)
 
 

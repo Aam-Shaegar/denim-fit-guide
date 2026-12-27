@@ -97,7 +97,7 @@ def test_runtime_roles(grid, files):
             conn.execute(sql.SQL("SET LOCAL ROLE {}").format(sql.Identifier(roles[role])))
 
         @contextmanager
-        def tx(actor):
+        def tx(actor, *, consistent=False, revoking=False):
             with conn.transaction():
                 conn.execute("SELECT set_config('app.shop',%s,true)", (actor.shop,))
                 yield PgUnit(conn, actor)
@@ -184,3 +184,55 @@ def test_factor_and_inference_credentials_are_scoped(tmp_path, monkeypatch):
         path.write_text(json.dumps({"a": original, "b": other | change}))
         with pytest.raises(ValueError):
             merchants()
+
+
+def test_revoked_after_upload_before_enqueue(api, files, monkeypatch):
+    old = files.put
+
+    def disable(key, content):
+        old(key, content)
+        with api.db.pool.connection() as conn:
+            conn.execute("UPDATE shop SET integration_enabled=false WHERE shop='sample'")
+
+    monkeypatch.setattr(files, "put", disable)
+    api.access.integration(SYSTEM)
+    with pytest.raises(Forbidden, match="integration_disabled"):
+        ImportCatalog(api.db.transaction, files).execute(SYSTEM, sample("41"))
+    with api.db.pool.connection() as conn:
+        assert conn.execute("SELECT count(*) n FROM job WHERE shop='sample'").fetchone()["n"] == 1
+        assert (
+            conn.execute("SELECT active_version FROM shop WHERE shop='sample'").fetchone()[
+                "active_version"
+            ]
+            == "c17"
+        )
+
+
+def test_recheck_privileges_before_event_and_stock(api):
+    from fit.service.cases import RecordOrderEvent, stock_update
+    from fit.service.events import Outcomes
+
+    event = OrderEvent("pending", "order", "B410-30-32", "purchase", datetime.now(UTC))
+    api.access.integration(SYSTEM)
+    with api.db.pool.connection() as conn:
+        suspend(conn, "sample")
+    with pytest.raises(Forbidden, match="integration_disabled"):
+        RecordOrderEvent(api.db.transaction).execute(SYSTEM, event)
+    with pytest.raises(Forbidden, match="integration_disabled"):
+        stock_update(api.db.transaction, SYSTEM, event.sku, 1, event.occurred_at)
+    with pytest.raises(Forbidden, match="integration_disabled"):
+        Outcomes(api.db.transaction).reconcile(SYSTEM, event.occurred_at.date(), 1, True)
+    with api.db.pool.connection() as conn:
+        assert not conn.execute("SELECT 1 FROM stock").fetchone()
+        assert not conn.execute("SELECT 1 FROM order_event").fetchone()
+        assert not conn.execute("SELECT 1 FROM reconciliation").fetchone()
+
+
+def test_session_issuance_holds_shop_until_commit(api):
+    with api.db.transaction(SYSTEM) as tx:
+        api.access.create(tx.sessions, SYSTEM, "customer", ORIGIN, "shopper")
+        with api.db.pool.connection() as conn:
+            query = "SELECT 1 FROM shop WHERE shop=%s FOR NO KEY UPDATE NOWAIT"
+            assert conn.execute(query, ("alt",)).fetchone()
+            with pytest.raises(errors.LockNotAvailable), conn.transaction():
+                conn.execute(query, ("sample",))

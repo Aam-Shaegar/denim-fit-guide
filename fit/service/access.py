@@ -62,6 +62,11 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def require_integration(sessions: Sessions):
+    if not sessions.integration():
+        raise Forbidden("integration_disabled")
+
+
 class Access:
     def __init__(self, transactions: Transactions, shops: dict[str, Credentials], limit: int = 120):
         self.transactions = transactions
@@ -91,8 +96,7 @@ class Access:
     def integration(self, actor: Actor):
         actor.allow("integration")
         with self.transactions(actor) as tx:
-            if not tx.sessions.integration():
-                raise Forbidden("integration_disabled")
+            require_integration(tx.sessions)
 
     def issue(self, merchant: Actor, owner: str, origin: str, role: str = "shopper") -> dict:
         merchant.allow("integration")
@@ -118,5 +122,5 @@ class Access:
             return tx.sessions.find(hash_token(token), origin, self.limit)
 
     def close(self, actor: Actor):
-        with self.transactions(actor) as tx:
+        with self.transactions(actor, revoking=True) as tx:
             tx.sessions.revoke(actor.session)

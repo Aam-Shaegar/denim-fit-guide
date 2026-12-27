@@ -93,6 +93,7 @@ def signed(api, entry, stamp=None, bad=False):
 def test_signed_repeat_and_history(api):
     assert signed(api, events()[0], bad=True).status_code == 403
     assert signed(api, events()[0], int(time()) - 310).status_code == 403
+    assert signed(api, events()[0], 10**400).status_code == 403
     assert api.client.put(
         "/v1/profile/consent", headers=api.headers, json={"store": True, "history": True}
     ).is_success

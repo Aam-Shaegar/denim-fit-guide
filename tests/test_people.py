@@ -190,3 +190,63 @@ def test_technologist_paging_and_exact_history(api, files):
     assert not api.client.get(
         url + "?batch=B04", headers=token(api, "technologist", shop="alt")
     ).json()["measurements"]
+
+
+def test_lock_shopper_sessions_before_erasing_items(api, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    import pytest
+    from psycopg.errors import LockNotAvailable
+
+    from fit.repository.people import PgProfiles
+    from fit.service.ports import Forbidden
+
+    people = People(api.db.transaction)
+    people.consent(
+        api.access.authenticate(api.headers["Authorization"].split()[1], ORIGIN), True, True, True
+    )
+
+    def issue(role):
+        session = api.access.issue(SYSTEM, "v1", ORIGIN, role)
+        return api.access.authenticate(session["access_token"], ORIGIN)
+
+    first, second, employee = issue("shopper"), issue("shopper"), issue("support")
+    entered, finish = Event(), Event()
+    forget = PgProfiles.forget
+
+    def stop_before_update(profile):
+        entered.set()
+        assert finish.wait(5)
+        forget(profile)
+
+    monkeypatch.setattr(PgProfiles, "forget", stop_before_update)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        running = pool.submit(people.delete, first)
+        try:
+            assert entered.wait(5)
+            with api.db.pool.connection() as conn:
+                query = "SELECT 1 FROM access_session WHERE shop=%s AND session_id=%s FOR KEY SHARE NOWAIT"
+                assert conn.execute(query, (employee.shop, employee.session)).fetchone()
+                with pytest.raises(LockNotAvailable), conn.transaction():
+                    conn.execute(query, (second.shop, second.session))
+            retry = pool.submit(people.delete, second)
+        finally:
+            finish.set()
+        running.result(timeout=5)
+        with pytest.raises(Forbidden, match="session"):
+            retry.result(timeout=5)
+    with api.db.pool.connection() as conn:
+        assert conn.execute("SELECT count(*) n FROM job WHERE kind='purge'").fetchone()["n"] == 1
+        assert (
+            conn.execute("SELECT count(*) n FROM access_session WHERE role='shopper'").fetchone()[
+                "n"
+            ]
+            == 0
+        )
+        assert (
+            conn.execute("SELECT count(*) n FROM access_session WHERE role='support'").fetchone()[
+                "n"
+            ]
+            == 1
+        )

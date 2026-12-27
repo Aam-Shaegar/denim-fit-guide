@@ -129,5 +129,5 @@ class Unit(Protocol):
 
 class Transactions(Protocol):
     def __call__(
-        self, actor: Actor, *, consistent: bool = False
+        self, actor: Actor, *, consistent: bool = False, revoking: bool = False
     ) -> AbstractContextManager[Unit]: ...

@@ -143,7 +143,6 @@ def create_app(
 
     @app.put("/v1/stock/{sku}", status_code=204)
     def update(sku: Identifier, payload: Stock, actor: Annotated[Actor, Depends(merchant)]):
-        access.integration(actor)
         stock_update(access.transactions, actor, sku, payload.quantity, payload.observed_at)
         return Response(status_code=204)
 

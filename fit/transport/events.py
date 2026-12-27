@@ -94,5 +94,4 @@ def register_events(app: FastAPI, access: Access, merchant):
 
     @app.post("/v1/reconcile", response_model=Reconciled)
     def reconcile(payload: Reconcile, actor: Annotated[Actor, Depends(merchant)]):
-        access.integration(actor)
         return outcomes.reconcile(actor, payload.day, payload.delivered, payload.complete)
