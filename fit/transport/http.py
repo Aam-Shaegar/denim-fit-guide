@@ -17,7 +17,7 @@ from fit.transport.analytics import register_analytics
 from fit.transport.embed import register_embed
 from fit.transport.events import register_events
 from fit.transport.inventory import register_inventory
-from fit.transport.office import operator, register_office
+from fit.transport.office import office_host, operator, register_office
 from fit.transport.people import register_people
 from fit.transport.schema import Identifier, Recommendation, Result, Session, SessionRequest, Stock
 from fit.transport.showcase import register_showcase
@@ -81,6 +81,12 @@ def create_app(
             or int(length) > 5_000_000
         ):
             return JSONResponse({"code": "payload_size"}, 413)
+        is_office = request.url.path == "/office" or request.url.path.startswith("/office/")
+        if is_office:
+            try:
+                office_host(access, request)
+            except Forbidden:
+                return JSONResponse({"code": "office"}, 403)
         status = 500
         try:
             response = await call_next(request)
@@ -88,6 +94,15 @@ def create_app(
         finally:
             elapsed = (perf_counter() - start) * 1000
             traffic.record(getattr(request.state, "shop", None), status, elapsed)
+        if is_office:
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; style-src 'self'; "
+                "img-src 'self' data: blob:; frame-ancestors 'none'; "
+                "base-uri 'none'; object-src 'none'; form-action 'self'"
+            )
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         if origin := getattr(request.state, "embed_origin", None):
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers.add_vary_header("Origin")

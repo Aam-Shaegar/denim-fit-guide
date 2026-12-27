@@ -309,3 +309,21 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
+
+.studio-link {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.studio-link a {
+  background: #1b45aa;
+  color: white;
+  padding: 10px 15px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.studio-link a:hover {
+  background: #173999;
+  color: white;
+}

@@ -109,4 +109,6 @@ def app():
     )
     if Path("dist/public").is_dir():
         server.mount("/public", StaticFiles(directory="dist/public"))
+    if Path("dist/office/index.html").is_file():
+        server.mount("/office", StaticFiles(directory="dist/office", html=True))
     return server

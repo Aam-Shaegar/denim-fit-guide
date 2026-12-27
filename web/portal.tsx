@@ -335,7 +335,7 @@ function QualityPanel({
         body: file,
         headers: {
           "Content-Type": "text/csv",
-          Authorization: "Bearer " + client.session.access_token,
+          ...client.headers(),
         },
         signal: AbortSignal.timeout(8000),
       });
@@ -566,7 +566,7 @@ function QualityPanel({
   );
 }
 
-function HealthPanel({ data }: { data: Health }) {
+export function HealthPanel({ data }: { data: Health }) {
   const { usage, source, queue, model_24h: model, process } = data;
   return (
     <section>
@@ -947,7 +947,7 @@ function Manager({ client, run, data }: Panel & { data: MapReport }) {
   );
 }
 
-function Workspace({ client }: { client: DenimClient }) {
+export function Workspace({ client }: { client: DenimClient }) {
   const role = client.session.role;
   const source: Record<string, string> = {
     shopper: "profile",

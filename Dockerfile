@@ -27,6 +27,7 @@ COPY --from=packages /app/.venv .venv
 COPY fit fit
 COPY migrations migrations
 COPY --from=web_packages /client/dist/public dist/public
+COPY --from=web_packages /client/dist/office dist/office
 COPY ops/__init__.py ops/worker.py ops/tenant.py ops/office.py ops/privileges.py ops/migrate.py ops/billing.py ops/rollout.py ops/
 USER 10001:10001
 CMD ["python","-m","uvicorn","fit.factory:app","--factory","--host","0.0.0.0","--port","8080","--no-access-log"]

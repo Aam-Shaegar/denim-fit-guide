@@ -36,7 +36,10 @@ export interface Shop {
   onMeasure?: (zone: string) => void;
 }
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly code = "",
+  ) {
     super(String(status));
   }
 }
@@ -45,24 +48,37 @@ export class DenimClient implements FitClient {
     readonly session: Session,
     readonly base = "",
   ) {}
+  headers(): Record<string, string> {
+    return { Authorization: "Bearer " + this.session.access_token };
+  }
   async send<T>(
     path: string,
     method = "GET",
     body?: unknown,
-    opts: { signal?: AbortSignal; key?: string } = {},
+    opts: { signal?: AbortSignal; key?: string; timeout?: number } = {},
   ): Promise<T> {
-    const timeout = AbortSignal.timeout(3500);
+    const timeout = AbortSignal.timeout(opts.timeout ?? 3500);
     const response = await fetch(this.base + path, {
       method,
       headers: {
-        Authorization: "Bearer " + this.session.access_token,
+        ...this.headers(),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         ...(opts.key ? { "Idempotency-Key": opts.key } : {}),
       },
       signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (!response.ok) throw new ApiError(response.status);
+    if (!response.ok) {
+      const problem = response.headers
+        .get("content-type")
+        ?.includes("application/json")
+        ? await response.json()
+        : {};
+      throw new ApiError(
+        response.status,
+        typeof problem?.code === "string" ? problem.code : "",
+      );
+    }
     return response.status === 204 ? (undefined as T) : response.json();
   }
   compare(request: Query, key: string, signal: AbortSignal) {

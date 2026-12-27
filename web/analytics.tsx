@@ -28,7 +28,7 @@ export function Comparison({ client, run, data }: { data: Economics } & Panel) {
   const study = data.experiment;
   async function download() {
     const res = await fetch(client.base + "/v1/analytics.csv", {
-      headers: { Authorization: "Bearer " + client.session.access_token },
+      headers: client.headers(),
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) throw new ApiError(res.status);
