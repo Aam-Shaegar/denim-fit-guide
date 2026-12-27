@@ -6,7 +6,8 @@ import subprocess
 import sys
 import tokenize
 import zipfile
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+from unicodedata import normalize
 
 DENIED = re.compile(
     r"(^|/)(\.env[^/]*|\.DS_Store|"
@@ -110,7 +111,57 @@ def check(name: str, data: bytes) -> None:
             raise ValueError(f"{name} comment")
 
 
+def exclusions() -> tuple[str, ...]:
+    result = subprocess.run(
+        ["git", "config", "--path", "--get", "publication.exclusions"],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode == 1:
+        return ()
+    result.check_returncode()
+    source = Path(result.stdout.strip())
+    if not source.is_absolute() or not source.is_file():
+        raise ValueError("publication.exclusions file unavailable")
+    lines = source.read_text().splitlines()
+    terms = tuple(normalize("NFKC", line.strip()).casefold() for line in lines if line.strip())
+    if not terms:
+        raise ValueError("publication.exclusions is empty")
+    return terms
+
+
+def screen(text: str, terms: tuple[str, ...]):
+    if terms:
+        lower = normalize("NFKC", text).casefold()
+        if any(term in lower for term in terms):
+            raise ValueError("excluded by local publication policy")
+
+
+def outgoing(lines, terms: tuple[str, ...]):
+    reachable = set(git("rev-list", "--all").decode().split())
+    for line in lines:
+        local, sha, remote, _ = line.strip().split()
+        screen(local + " " + remote, terms)
+        if sha == "0" * 40:
+            continue
+        if not re.fullmatch(r"[a-f0-9]{40}", sha):
+            raise ValueError("unexpected outgoing object")
+        ref = git("rev-parse", "--verify", sha + "^{commit}").decode().strip()
+        if ref not in reachable or (
+            ref != sha
+            and sha
+            not in git("for-each-ref", "--format=%(objectname)", "refs/tags").decode().split()
+        ):
+            raise ValueError("publish a local branch or tag first")
+
+
 def scan(mode: str) -> int:
+    terms = exclusions()
+
+    def entry(name: str, data: bytes):
+        check(name, data)
+        screen(name + "\n" + data.decode(), terms)
+
     if mode.endswith(".zip"):
         with zipfile.ZipFile(mode) as archive:
             names = set()
@@ -123,7 +174,7 @@ def scan(mode: str) -> int:
                     raise ValueError("unsafe archive entry")
                 names.add(item.filename)
                 if not item.is_dir():
-                    check(item.filename, archive.read(item))
+                    entry(item.filename, archive.read(item))
             if not names:
                 raise ValueError("empty archive")
             return len(archive.infolist())
@@ -133,6 +184,9 @@ def scan(mode: str) -> int:
     if mode == "history":
         metadata = git("log", "--all", "--format=%B") + git(
             "for-each-ref", "--format=%(refname) %(contents)", "refs/tags"
+        )
+        screen(
+            metadata.decode() + "\n" + git("for-each-ref", "--format=%(refname)").decode(), terms
         )
         if SECRET.search(metadata.decode()):
             raise ValueError("sensitive revision metadata")
@@ -159,11 +213,20 @@ def scan(mode: str) -> int:
             oid, kind, size = stream.readline().decode().split()
             if oid != sha or kind != "blob":
                 raise ValueError("unexpected git object")
-            check(name, stream.read(int(size)))
+            entry(name, stream.read(int(size)))
             if stream.read(1) != b"\n":
                 raise ValueError("truncated git object")
     return len(seen)
 
 
 if __name__ == "__main__":
-    print(f"{scan(sys.argv[1])} entries checked")
+    match sys.argv[1:]:
+        case ["message", path]:
+            screen(Path(path).read_text(), exclusions())
+        case ["push"]:
+            outgoing(sys.stdin, exclusions())
+            print(f"{scan('history')} entries checked")
+        case [mode]:
+            print(f"{scan(mode)} entries checked")
+        case _:
+            sys.exit("publication check")

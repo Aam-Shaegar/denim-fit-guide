@@ -1,1 +1,2 @@
-exec .venv/bin/python tools/ownership.py commit "$1"
+.venv/bin/python tools/ownership.py commit "$1" || exit 1
+exec .venv/bin/python tools/guard.py message "$1"

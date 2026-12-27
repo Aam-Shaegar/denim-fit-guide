@@ -88,3 +88,53 @@ def test_history_checks_deleted_files_and_tags(tmp_path):
     )
     result = subprocess.run([sys.executable, guard, "history"], cwd=tmp_path, capture_output=True)
     assert result.returncode and b"sensitive content" in result.stderr
+
+
+def test_publication_policy_checks_paths_messages_history_and_pushes(tmp_path):
+    guard = Path("tools/guard.py").resolve()
+    directory = tmp_path / "project"
+    directory.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-c", "user.name=Review", "-c", "user.email=test@example.invalid", *args],
+            cwd=directory,
+            text=True,
+        ).strip()
+
+    def inspect(*args, body=""):
+        return subprocess.run(
+            [sys.executable, guard, *args],
+            input=body,
+            capture_output=True,
+            text=True,
+            cwd=directory,
+        ).returncode
+
+    terms = tmp_path / "local"
+    terms.write_text("testonly\n")
+    git("init", "-b", "main", "-q")
+    git("config", "publication.exclusions", str(terms))
+    file = directory / "testonly.md"
+    file.write_text("safe")
+    git("add", ".")
+    assert inspect("index")
+    file.rename(directory / "case.md")
+    file = directory / "case.md"
+    file.write_text("TestOnly")
+    git("add", "-A")
+    assert inspect("index") and inspect("message", str(file))
+    file.write_text("safe")
+    git("add", "-A")
+    assert not inspect("index") and not inspect("message", str(file))
+    git("commit", "-qm", "safe")
+    head = git("rev-parse", "HEAD")
+    git("tag", "-a", "v1", "-m", "first")
+    tag = git("rev-parse", "v1")
+    empty = "0" * 40
+    assert not inspect("push", body=f"refs/tags/v1 {tag} refs/tags/v1 {empty}\n")
+    assert inspect("push", body=f"HEAD {head} refs/heads/testOnly {empty}\n")
+    git("commit", "-q", "--allow-empty", "-m", "TESTONLY")
+    assert inspect("history")
+    terms.unlink()
+    assert inspect("index")

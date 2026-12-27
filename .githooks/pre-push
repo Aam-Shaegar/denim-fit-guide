@@ -1,1 +1,2 @@
-exec .venv/bin/python tools/ownership.py history
+.venv/bin/python tools/ownership.py history || exit 1
+exec .venv/bin/python tools/guard.py push
