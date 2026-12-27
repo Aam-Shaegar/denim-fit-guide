@@ -16,6 +16,7 @@ from fit.repository.office import PgOffice
 from fit.repository.orders import PgEvents
 from fit.repository.people import PgOperations, PgProfiles
 from fit.repository.sessions import PgSessions
+from fit.repository.showcase import PgShowcase
 from fit.service.ports import (
     Actor,
     Conflict,
@@ -345,6 +346,7 @@ class PgUnit:
         self.decisions = PgDecisionStore(db, actor)
         self.stock = PgStock(db, actor)
         self.office = PgOffice(db, actor)
+        self.showcase = PgShowcase(db, actor)
         self.sessions = PgSessions(db, actor)
         self.events = PgEvents(db, actor)
         self.monitoring = PgMonitoring(db, actor)

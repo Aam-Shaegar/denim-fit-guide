@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from fit.service.office import OfficeRepository
     from fit.service.people import OperationsRepository, ProfileRepository
     from fit.service.rollout import Release, Trial
+    from fit.service.showcase import ShowcaseRepository
 
 from fit.domain.fit import FitScore, Variant
 
@@ -123,6 +124,7 @@ class Unit(Protocol):
     profiles: ProfileRepository
     operations: OperationsRepository
     office: OfficeRepository
+    showcase: ShowcaseRepository
     analysis: AnalysisRepository
     monitoring: MonitoringRepository
     sessions: Sessions

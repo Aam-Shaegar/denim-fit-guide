@@ -6,10 +6,10 @@ from uuid import uuid4
 
 from fit.domain.experiment import group
 from fit.domain.features import FeatureBuilder
-from fit.domain.fit import Compared, FitPolicy, Request
+from fit.domain.fit import Compared, FitPolicy, Request, Verdict
 from fit.domain.outcomes import OrderEvent
 from fit.service.access import require_integration
-from fit.service.ports import Actor, BlobStore, FitScorer, Forbidden, Transactions
+from fit.service.ports import Actor, BlobStore, FitScorer, Forbidden, Transactions, Unit
 from fit.service.rollout import evaluate
 
 
@@ -33,6 +33,39 @@ def candidate(option: Compared) -> dict:
 
 def decision_id() -> str:
     return "d_" + uuid4().hex
+
+
+def response_for(
+    verdict: Verdict,
+    identity: str,
+    catalog: str | None,
+    version: str | None = None,
+    fallback: str | None = None,
+):
+    candidates = [candidate(c) for c in verdict.candidates]
+    return {
+        "decision_id": identity,
+        "status": verdict.status,
+        "method": "model" if version else "measurements",
+        "candidates": candidates,
+        "unknown": [
+            z + "_fit" for z in ("hip", "rise") if any(z + "_delta_cm" not in c for c in candidates)
+        ],
+        "catalog_version": catalog,
+        "policy_version": FitPolicy.version,
+        "model_version": version,
+        "reason": verdict.reason,
+        "fallback": fallback,
+        "selected_sku": verdict.winner,
+        "required_measurement": verdict.required,
+    }
+
+
+def compare_only(tx: Unit, req: Request, identity: str):
+    snap = tx.catalog.snapshot(req.style_id)
+    policy = FitPolicy()
+    verdict = policy.decide(req, policy.compare(req, snap.items))
+    return response_for(verdict, identity, snap.version)
 
 
 class Recommend:
@@ -95,25 +128,7 @@ class Recommend:
                         version = release.version
                 elif release.show(actor):
                     fallback = trial.failure
-            candidates = [candidate(c) for c in verdict.candidates]
-            response = {
-                "decision_id": self.identify(),
-                "status": verdict.status,
-                "method": "model" if version else "measurements",
-                "candidates": candidates,
-                "unknown": [
-                    z + "_fit"
-                    for z in ("hip", "rise")
-                    if any(z + "_delta_cm" not in c for c in candidates)
-                ],
-                "catalog_version": snap.version,
-                "policy_version": self.policy.version,
-                "model_version": version,
-                "reason": verdict.reason,
-                "fallback": fallback,
-                "selected_sku": verdict.winner,
-                "required_measurement": verdict.required,
-            }
+            response = response_for(verdict, self.identify(), snap.version, version, fallback)
             tx.decisions.complete(key, response)
             if trial:
                 tx.decisions.record_trial(response["decision_id"], trial)

@@ -104,10 +104,14 @@ def test_runtime_roles(grid, files):
 
         change("api")
         with tx(SYSTEM) as unit:
+            unit.showcase.save(0, {"name": "demo"})
+            assert unit.showcase.state(lock=True)["revision"] == 1
+            assert unit.showcase.inventory()["variants"] == 3
             unit.office.invite("owner", "admin", uuid4().hex, None)
             assert unit.office.accounts()[0]["state"] == "invited"
         with tx(replace(SYSTEM, shop="alt")):
             assert not conn.execute("SELECT * FROM office_account").fetchall()
+            assert not conn.execute("SELECT * FROM showcase").fetchall()
         use = Access(tx, {})
         session = use.issue(SYSTEM, "test", ORIGIN)
         actor = Actor("sample", session["session_id"], "test", "shopper", True)

@@ -18,6 +18,7 @@ from fit.transport.events import register_events
 from fit.transport.office import operator, register_office
 from fit.transport.people import register_people
 from fit.transport.schema import Identifier, Recommendation, Result, Session, SessionRequest, Stock
+from fit.transport.showcase import register_showcase
 from fit.transport.telemetry import Traffic
 from fit.transport.views import Availability, Failure, Grid, Health, Readiness, Upload
 
@@ -165,6 +166,7 @@ def create_app(
         return grid_info(access.transactions, actor, style)
 
     register_office(app, access, visitor)
+    register_showcase(app, access, visitor)
     register_people(app, access, visitor, merchant, imports)
     register_events(app, access, merchant)
     register_analytics(app, access, visitor)

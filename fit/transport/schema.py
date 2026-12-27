@@ -55,15 +55,18 @@ class Reference(Input):
         )
 
 
-class Recommendation(Input):
+class Measurements(Input):
     style_id: Identifier
     reference: Reference
     preference: Literal["same", "looser", "closer"] = "same"
     allow_partial: StrictBool = False
-    session_id: Identifier
 
     def request(self) -> Request:
         return Request(self.style_id, self.reference.garment(), self.preference, self.allow_partial)
+
+
+class Recommendation(Measurements):
+    session_id: Identifier
 
 
 class Candidate(BaseModel):

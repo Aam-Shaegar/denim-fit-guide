@@ -191,6 +191,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/admin/showcase": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["showcase_v1_admin_showcase_get"];
+    put: operations["draft_v1_admin_showcase_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/showcase/deploy": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["deploy_v1_admin_showcase_deploy_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/showcase/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["preview_v1_admin_showcase_preview_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/admin/staff": {
     parameters: {
       query?: never;
@@ -696,6 +744,12 @@ export interface components {
     Deletion: {
       accepted: boolean;
     };
+    Deployment: {
+      action: "publish" | "pause" | "resume" | "rollback";
+      enable?: boolean;
+      revision: number;
+      settings_revision: number;
+    };
     Diagnostic: {
       catalog_version: string | null;
       created_at: string;
@@ -710,6 +764,10 @@ export interface components {
     Domain: {
       active: boolean;
       origin: string;
+    };
+    Draft: {
+      revision: number;
+      theme: components["schemas"]["Theme"];
     };
     Economics: {
       current: boolean;
@@ -817,6 +875,12 @@ export interface components {
       result: string | null;
       state: "pending" | "running" | "done" | "failed";
     };
+    Inventory: {
+      example: string | null;
+      in_stock: number;
+      styles: number;
+      variants: number;
+    };
     Invitation: {
       owner: components["schemas"]["Identifier"];
       previous?: string | null;
@@ -850,6 +914,11 @@ export interface components {
       owner: components["schemas"]["Identifier"];
       password: string;
     };
+    Logo: {
+      height: number;
+      pixels: string;
+      width: number;
+    };
     MapReport: {
       batches: components["schemas"]["Batch"][];
       current: boolean;
@@ -860,6 +929,12 @@ export interface components {
       source?: string;
       tolerance?: number;
       zone: components["schemas"]["Zone"];
+    };
+    Measurements: {
+      allow_partial?: boolean;
+      preference?: "same" | "looser" | "closer";
+      reference: components["schemas"]["Reference"];
+      style_id: components["schemas"]["Identifier"];
     };
     Method: "flat_v1" | "body" | "guide";
     ModelStats: {
@@ -898,6 +973,19 @@ export interface components {
       cost_kopecks: number;
       minimum_effect: number;
       sd: number;
+    };
+    Preview: {
+      query: components["schemas"]["Measurements"];
+      revision: number;
+    };
+    PreviewResult: {
+      available: string[];
+      result:
+        | components["schemas"]["Compare"]
+        | components["schemas"]["RecommendResult"]
+        | components["schemas"]["NeedInput"]
+        | components["schemas"]["Abstain"];
+      verified: boolean;
     };
     Process: {
       http_2xx?: number;
@@ -1024,6 +1112,25 @@ export interface components {
       revision: number;
       staff: components["schemas"]["StaffMember"][];
     };
+    ShowcaseState: {
+      catalog_version: string | null;
+      domains: string[];
+      draft: components["schemas"]["Theme"] | null;
+      enabled: boolean;
+      experiment: boolean;
+      integration_enabled: boolean;
+      inventory: components["schemas"]["Inventory"];
+      live: components["schemas"]["Theme"] | null;
+      origin: string | null;
+      previous: components["schemas"]["Theme"] | null;
+      published_at: string | null;
+      revision: number;
+      settings_revision: number;
+      tested_style: string | null;
+      tested_version: string | null;
+      verified: boolean;
+      visible: boolean;
+    };
     SizeWindow: {
       previous: number;
       recent: number;
@@ -1060,6 +1167,18 @@ export interface components {
     };
     TaskNumber: {
       id: number;
+    };
+    Theme: {
+      accent: string;
+      button: string;
+      headline: string;
+      intro: string;
+      logo?: components["schemas"]["Logo"] | null;
+      name: string;
+      privacy_url?: string | null;
+      rounded: number;
+      support_url?: string | null;
+      unit: "cm" | "in";
     };
     Ticket: {
       ticket: string;
@@ -2150,6 +2269,382 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Settings"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      411: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  showcase_v1_admin_showcase_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ShowcaseState"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      411: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  draft_v1_admin_showcase_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Draft"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ShowcaseState"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      411: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  deploy_v1_admin_showcase_deploy_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Deployment"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ShowcaseState"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      411: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  preview_v1_admin_showcase_preview_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Preview"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PreviewResult"];
         };
       };
       401: {
