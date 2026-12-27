@@ -11,6 +11,8 @@ dependencies = [
   "psycopg-pool==3.3.4",
   "boto3==1.45.8",
   "pyotp==2.12.5",
+  "cryptography==51.0.1",
+  "qrcode==8.2",
 ]
 
 [project.optional-dependencies]

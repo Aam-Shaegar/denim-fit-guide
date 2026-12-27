@@ -1,7 +1,9 @@
 import json
 import os
+import re
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from psycopg import OperationalError
 from psycopg_pool import PoolTimeout
@@ -14,6 +16,7 @@ from fit.service.cases import ImportCatalog, Recommend
 from fit.service.ports import Unavailable
 from fit.settings import checked_url, database_url, isolated, shop_name
 from fit.transport.http import create_app
+from fit.transport.people import Domain
 
 
 def storage():
@@ -37,10 +40,24 @@ def merchants():
             cfg.integration_key,
             cfg.event_key,
             cfg.model_key,
+            cfg.office_key,
             *(cfg.factors or {}).values(),
         )
         if key
     ]
+    offices = [cfg.office_origin for cfg in shops.values() if cfg.office_origin is not None]
+    for origin in offices:
+        if not (isolated() and re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]{0,4}", origin)):
+            Domain(origin=origin, active=True)
+        url = urlsplit(checked_url(origin))
+        if url.port in (None, 443 if url.scheme == "https" else 80):
+            canonical = url.hostname
+        else:
+            canonical = f"{url.hostname}:{url.port}"
+        if origin != f"{url.scheme}://{canonical}":
+            raise ValueError("canonical office origin required")
+    if len(offices) != len(set(offices)):
+        raise ValueError("distinct office origins required")
     if not shops or len(keys) != len(set(keys)):
         raise ValueError("shop credentials")
     return shops

@@ -103,6 +103,11 @@ def test_runtime_roles(grid, files):
                 yield PgUnit(conn, actor)
 
         change("api")
+        with tx(SYSTEM) as unit:
+            unit.office.invite("owner", "admin", uuid4().hex, None)
+            assert unit.office.accounts()[0]["state"] == "invited"
+        with tx(replace(SYSTEM, shop="alt")):
+            assert not conn.execute("SELECT * FROM office_account").fetchall()
         use = Access(tx, {})
         session = use.issue(SYSTEM, "test", ORIGIN)
         actor = Actor("sample", session["session_id"], "test", "shopper", True)
@@ -129,6 +134,8 @@ def test_runtime_roles(grid, files):
         ImportCatalog(tx, files).execute(SYSTEM, sample("40"))
         People(tx).delete(actor)
         change("worker")
+        with pytest.raises(errors.InsufficientPrivilege), conn.transaction():
+            conn.execute("SELECT * FROM office_account")
         assert CatalogWorker(tx, files).run(WORKER)
         with tx(WORKER) as unit:
             unit.events.reconcile_daily()

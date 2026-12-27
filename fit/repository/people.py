@@ -171,6 +171,10 @@ class PgOperations:
                 ON CONFLICT(shop,owner_id) DO UPDATE SET role=excluded.role""",
                 (self.shop, owner, role),
             )
+            self.db.execute(
+                "DELETE FROM office_account WHERE shop=%s AND owner_id=%s AND invitation_hash IS NOT NULL",
+                (self.shop, owner),
+            )
         else:
             self.db.execute("DELETE FROM staff WHERE shop=%s AND owner_id=%s", (self.shop, owner))
         self.db.execute(

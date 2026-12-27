@@ -12,6 +12,7 @@ from fit.domain.features import Features
 from fit.domain.fit import FitScore, Garment, Measurement, Method, Variant, VariantKey, Zone
 from fit.repository.analytics import PgAnalysis
 from fit.repository.monitoring import PgMonitoring
+from fit.repository.office import PgOffice
 from fit.repository.orders import PgEvents
 from fit.repository.people import PgOperations, PgProfiles
 from fit.repository.sessions import PgSessions
@@ -343,6 +344,7 @@ class PgUnit:
         self.catalog = PgCatalogRepository(db, actor)
         self.decisions = PgDecisionStore(db, actor)
         self.stock = PgStock(db, actor)
+        self.office = PgOffice(db, actor)
         self.sessions = PgSessions(db, actor)
         self.events = PgEvents(db, actor)
         self.monitoring = PgMonitoring(db, actor)

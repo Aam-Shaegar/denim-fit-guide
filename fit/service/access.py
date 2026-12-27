@@ -9,6 +9,7 @@ from typing import Protocol
 from uuid import uuid4
 
 import pyotp
+from cryptography.fernet import Fernet
 
 from fit.service.ports import Actor, Forbidden, Transactions
 
@@ -24,6 +25,8 @@ class Credentials:
     factors: dict[str, str] | None = None
     model_url: str | None = None
     model_key: str | None = None
+    office_origin: str | None = None
+    office_key: str | None = None
 
     def __post_init__(self):
         if (
@@ -40,6 +43,12 @@ class Credentials:
             )
         ):
             raise ValueError("distinct server credentials required")
+        if (self.office_origin is None) != (self.office_key is None):
+            raise ValueError("office configuration")
+        if self.office_key is not None:
+            Fernet(self.office_key)
+            if self.office_key in (self.integration_key, self.event_key, self.model_key):
+                raise ValueError("distinct office key required")
         for owner, secret in (self.factors or {}).items():
             if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", owner) or not re.fullmatch(
                 r"[A-Z2-7]{32,128}", secret

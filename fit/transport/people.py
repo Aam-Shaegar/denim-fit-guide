@@ -8,7 +8,7 @@ from fit.domain.fit import SizeError
 from fit.service.access import Access
 from fit.service.cases import ImportCatalog
 from fit.service.people import People, QualityPage
-from fit.service.ports import Actor
+from fit.service.ports import Actor, Conflict
 from fit.transport.schema import Identifier, Input, Reference, Session, SessionRequest
 from fit.transport.views import (
     Deletion,
@@ -155,6 +155,8 @@ def register_people(app: FastAPI, access: Access, visitor, merchant, imports: Im
 
     @app.put("/v1/admin/domains", response_model=Settings)
     def domain(payload: Domain, actor: Logged):
+        if not payload.active and access.shops[actor.shop].office_origin == payload.origin:
+            raise Conflict("office_domain")
         people.domain(actor, payload.origin, payload.active)
         return people.settings(actor)
 

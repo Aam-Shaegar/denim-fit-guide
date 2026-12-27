@@ -17,7 +17,7 @@ FROM base AS api
 COPY --from=packages /app/.venv .venv
 COPY fit fit
 COPY migrations migrations
-COPY ops/__init__.py ops/worker.py ops/tenant.py ops/privileges.py ops/migrate.py ops/billing.py ops/rollout.py ops/
+COPY ops/__init__.py ops/worker.py ops/tenant.py ops/office.py ops/privileges.py ops/migrate.py ops/billing.py ops/rollout.py ops/
 USER 10001:10001
 CMD ["python","-m","uvicorn","fit.factory:app","--factory","--host","0.0.0.0","--port","8080","--no-access-log"]
 

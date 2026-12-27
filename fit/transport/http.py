@@ -3,7 +3,7 @@ from datetime import date
 from time import perf_counter
 from typing import Annotated
 
-from fastapi import Body, Depends, FastAPI, Header, Request, Response
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -15,6 +15,7 @@ from fit.service.monitoring import Monitoring
 from fit.service.ports import Actor, Conflict, Forbidden, Missing, Unavailable
 from fit.transport.analytics import register_analytics
 from fit.transport.events import register_events
+from fit.transport.office import operator, register_office
 from fit.transport.people import register_people
 from fit.transport.schema import Identifier, Recommendation, Result, Session, SessionRequest, Stock
 from fit.transport.telemetry import Traffic
@@ -37,14 +38,19 @@ def create_app(
             code: {"model": Failure} for code in (401, 403, 404, 409, 411, 413, 422, 429, 503)
         },
     )
-    bearer = HTTPBearer()
+    bearer = HTTPBearer(auto_error=False)
     traffic = Traffic()
     monitoring = Monitoring(access.transactions)
 
     def visitor(
-        req: Request, auth: Annotated[HTTPAuthorizationCredentials, Depends(bearer)]
+        req: Request, auth: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
     ) -> Actor:
-        actor = access.authenticate(auth.credentials, req.headers.get("origin"))
+        if "x-fit-office" in req.headers:
+            actor = operator(access, req)
+        elif auth:
+            actor = access.authenticate(auth.credentials, req.headers.get("origin"))
+        else:
+            raise HTTPException(401)
         req.state.shop = actor.shop
         return actor
 
@@ -158,6 +164,7 @@ def create_app(
     def grid(style: Identifier, actor: Annotated[Actor, Depends(visitor)]):
         return grid_info(access.transactions, actor, style)
 
+    register_office(app, access, visitor)
     register_people(app, access, visitor, merchant, imports)
     register_events(app, access, merchant)
     register_analytics(app, access, visitor)
