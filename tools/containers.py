@@ -182,6 +182,17 @@ def validate(args, directory: Path):
     def operator(*actions):
         return compose("run", "--rm", "--no-deps", "-T", "migrate", "python", "-m", *actions)
 
+    def inspect(identifier, field):
+        return subprocess.check_output(
+            ["docker", "inspect", "--format", field, identifier], env=env, text=True, timeout=10
+        ).strip()
+
+    def runtime(service):
+        container = compose("ps", "-q", service).strip()
+        if not container:
+            raise RuntimeError("service missing")
+        return inspect(container, "{{.Image}} {{.State.StartedAt}}")
+
     def postgres(sql):
         return compose(
             "exec",
@@ -305,6 +316,57 @@ def validate(args, directory: Path):
             ):
                 raise RuntimeError("inference")
             report["direct_prediction"] = scores[0]
+            if args.previous_api:
+                running_model = runtime("inference")
+                previous = inspect(args.previous_api, "{{.Id}}")
+                current = inspect(args.api, "{{.Id}}")
+                if previous == current:
+                    raise RuntimeError("application images must differ")
+                before = postgres("SELECT count(*) FROM migration;")
+                report["application_switches"] = []
+                for image, digest in ((args.previous_api, previous), (args.api, current)):
+                    started = perf_counter()
+                    env["TF_API_IMAGE"] = image
+                    compose(
+                        "up",
+                        "--pull",
+                        "never",
+                        "--no-deps",
+                        "-d",
+                        "--wait",
+                        "--wait-timeout",
+                        "60",
+                        "api",
+                        "worker",
+                    )
+                    http.get("/ready").raise_for_status()
+                    replay = http.post("/v1/recommendations", headers=auth, json=request)
+                    if replay.raise_for_status().json() != result:
+                        raise RuntimeError("decision changed after application switch")
+                    fresh = http.post(
+                        "/v1/recommendations",
+                        headers=auth | {"Idempotency-Key": secrets.token_hex(8)},
+                        json=request,
+                    )
+                    if fresh.raise_for_status().json()["candidates"] != result["candidates"]:
+                        raise RuntimeError("catalog changed after application switch")
+                    if any(runtime(name).split()[0] != digest for name in ("api", "worker")):
+                        raise RuntimeError("unexpected application image")
+                    if runtime("inference") != running_model:
+                        raise RuntimeError("inference restarted during application switch")
+                    if postgres("SELECT count(*) FROM migration;") != before:
+                        raise RuntimeError("schema changed during application switch")
+                    report["application_switches"].append(
+                        {
+                            "api": image,
+                            "image_id": digest,
+                            "seconds": round(perf_counter() - started, 3),
+                            "migrations": int(before),
+                            "identical_replay": True,
+                            "fresh_comparison": True,
+                            "same_inference_process": True,
+                        }
+                    )
             tls = postgres(
                 "SELECT count(DISTINCT usename) FROM pg_stat_activity JOIN pg_stat_ssl USING(pid) WHERE ssl AND usename IN ('dfg_api','dfg_worker');"
             )
@@ -325,9 +387,12 @@ def validate(args, directory: Path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--api", required=True)
+    parser.add_argument("--previous-api")
     parser.add_argument("--inference", required=True)
     parser.add_argument("--model", type=Path, required=True)
     args = parser.parse_args()
+    if args.previous_api == args.api:
+        parser.error("use distinct application images")
     with tempfile.TemporaryDirectory(prefix="denim-validation-", dir="/tmp") as name:
         print(json.dumps(validate(args, Path(name)), indent=2))
 

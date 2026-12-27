@@ -10,7 +10,8 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv UV_LINK_MODE=copy UV_HTTP_TIMEOUT=300 uv sync --frozen --no-python-downloads --no-dev
 
 FROM packages AS model_packages
-RUN --mount=type=cache,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv UV_LINK_MODE=copy UV_HTTP_TIMEOUT=300 uv sync --frozen --no-python-downloads --no-dev --extra model
+RUN --mount=type=cache,target=/root/.cache/uv UV_CACHE_DIR=/root/.cache/uv UV_LINK_MODE=copy UV_HTTP_TIMEOUT=300 uv sync --frozen --no-python-downloads --no-dev --extra model --no-install-package matplotlib --no-install-package pillow
+RUN python -c "from importlib.util import find_spec; from catboost import CatBoostClassifier; assert find_spec('PIL') is None and find_spec('matplotlib') is None"
 
 FROM base AS api
 COPY --from=packages /app/.venv .venv
