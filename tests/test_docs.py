@@ -53,6 +53,26 @@ def test_documented_event(api):
         assert response.status_code == 200 and response.json() == {"created": created}
 
 
+def test_documented_access_matrix():
+    spec = json.loads(Path("docs/api/openapi.json").read_text())
+    expected = {
+        (method.upper(), path.removeprefix("/v1"))
+        for path, methods in spec["paths"].items()
+        if path.startswith("/v1/")
+        for method in methods
+    }
+    doc = Path("docs/integrations/contracts.md").read_text()
+    routes = {
+        operation
+        for line in doc.splitlines()
+        if line.startswith("| ")
+        for operation in re.findall(
+            r"(GET|POST|PUT|DELETE|PATCH) (/[\w./{}-]+)", line.split("|")[1]
+        )
+    }
+    assert routes == expected
+
+
 @pytest.mark.parametrize("filename", ["openapi.json", "scoring.json"])
 def test_backward_compatibility_and_optional_additions(filename):
     spec = json.loads((Path("docs/api") / filename).read_text())

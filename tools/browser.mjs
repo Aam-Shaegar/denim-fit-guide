@@ -1,7 +1,7 @@
 import { chromium, webkit } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 const origin = process.env.TF_STOREFRONT ?? "http://127.0.0.1:8741";
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 const output = process.env.TF_IMAGES ?? ".state/screens";
@@ -49,6 +49,63 @@ try {
     );
   }
   await reset();
+  const snippet = (await readFile("docs/integrations/widget.md", "utf8"))
+    .split("```js\n")[1]
+    .split("\n```")[0];
+  await page.route("**/integration.js", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: snippet }),
+  );
+  const sequence = [];
+  function record(request) {
+    const path = new URL(request.url()).pathname;
+    if (["/v1/visits", "/sdk.js", "/widget.js"].includes(path))
+      sequence.push(path);
+  }
+  page.on("request", record);
+  await page.goto(origin + "/?widget=off");
+  const dispose = await page.evaluateHandle(async () => {
+    const { connect } = await import("/integration.js");
+    const reply = await fetch("/lab/session", { method: "POST" });
+    if (!reply.ok) throw new Error("session");
+    const target = document.querySelector("#fit");
+    const shop = {
+      manualSelection: new EventTarget(),
+      rememberVisit(id) {
+        target.dataset.assigned = String(id !== undefined);
+      },
+      select({ sku, decision }) {
+        if (decision) target.dataset.selected = sku;
+      },
+      onTrackingError() {
+        target.dataset.failed = "yes";
+      },
+    };
+    return connect(target, await reply.json(), shop);
+  });
+  page.off("request", record);
+  assert.equal(sequence[0], "/v1/visits");
+  assert.equal(
+    await page.locator("#fit").getAttribute("data-assigned"),
+    "true",
+  );
+  await run();
+  await button("Выбрать W30/L32").click();
+  await page
+    .locator('#fit[data-selected="B410-30-32"]')
+    .waitFor({ state: "attached" });
+  const closed = page.waitForResponse(
+    (response) =>
+      response.url() === origin + "/v1/session" &&
+      response.request().method() === "DELETE",
+  );
+  await dispose.evaluate((close) => close());
+  assert.equal((await closed).status(), 204);
+  await dispose.dispose();
+  assert.equal(await page.locator("#fit h2").count(), 0);
+  await page.unrouteAll({ behavior: "wait" });
+  console.log(
+    "Documented widget example assigns before modules, selects W30 and revokes access",
+  );
   for (const reason of ["blocked", "damaged"]) {
     const isolated = await browser.newPage({
       viewport: { width: 390, height: 844 },

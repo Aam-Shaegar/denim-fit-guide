@@ -3,31 +3,50 @@
 Подключайте локальные widget.js и sdk.js как ES-модули. В контейнере будет Shadow DOM. Запросите сессию через собственный сервер, который сам определяет посетителя и витрину. Передавайте доверенный style и список эталонов из GET /v1/grid/{style}. Единицы эталонов для клиента — сантиметры. Самостоятельный вызов API допускается и без виджета.
 
 ```js
-import { DenimClient } from "./sdk.js"
-import { mount } from "./widget.js"
-
 export async function connect(target, session, shop) {
-  const client = new DenimClient(session)
-  const visit = await client.send("/v1/visits", "POST")
-  shop.rememberVisit(visit.visit_id)
-  if (!visit.enabled) return () => client.close()
-  const opened = () => client.send("/v1/visits/open", "POST").catch(shop.onTrackingError)
-  if (visit.visit_id) target.addEventListener("focusin", opened, {once: true})
-  const unmount = mount(target, {
-    style: "B-410-blue",
-    session,
-    client,
-    onSelectSku: (sku, decision) => shop.select({sku, decision}),
-    onSubscribe: sku => shop.watch(sku),
-    onManual: () => shop.focusSizes()
+  const request = (path, method) => fetch(path, {
+    method,
+    headers: { Authorization: "Bearer " + session.access_token },
+    signal: AbortSignal.timeout(3500)
   })
-  return async () => {
-    target.removeEventListener("focusin", opened)
-    unmount()
-    await client.close()
+  const close = async () => {
+    const response = await request("/v1/session", "DELETE")
+    if (!response.ok && ![401, 403].includes(response.status)) throw new Error("session")
+  }
+  try {
+    const response = await request("/v1/visits", "POST")
+    if (!response.ok) throw new Error("visit")
+    const visit = await response.json()
+    shop.rememberVisit(visit.visit_id)
+    if (!visit.enabled) return close
+    const [{ DenimClient }, { mount }] = await Promise.all([
+      import("./sdk.js"), import("./widget.js")
+    ])
+    const client = new DenimClient(session)
+    const opened = () => client.send("/v1/visits/open", "POST").catch(shop.onTrackingError)
+    const unmount = mount(target, {
+      style: "B-410-blue",
+      session,
+      client,
+      manualSelection: shop.manualSelection,
+      onSelectSku: (sku, decision) => shop.select({sku, decision}),
+      onSubscribe: sku => shop.watch(sku),
+      onManual: () => shop.focusSizes()
+    })
+    if (visit.visit_id) target.addEventListener("focusin", opened, {once: true})
+    return async () => {
+      target.removeEventListener("focusin", opened)
+      unmount()
+      await close()
+    }
+  } catch (error) {
+    await close().catch(shop.onTrackingError)
+    throw error
   }
 }
 ```
+
+Поместите модуль примера рядом с sdk.js и widget.js. Передайте пустой элемент target, сессию и методы магазина. rememberVisit получает строку назначения либо null вне опыта. select получает объект с выбранным SKU и номером решения, watch возвращает Promise, focusSizes переводит фокус к ручному выбору. onTrackingError обрабатывает отказ регистрации без вывода секретов. Если connect завершился ошибкой, оставьте штатную покупку. При снятии карточки вызовите возвращённую асинхронную функцию.
 
 Для эксперимента на каждой подходящей карточке перед загрузкой виджета получите назначение. Лучше вызывать POST /v1/visits из независимой части витрины, как в web/shop.ts, чтобы сбой загрузки модуля не менял состав групп. Сохраните visit_id и при ручном выборе в контроле. При ошибке назначения оставьте штатную сетку, восстановите соединение и повторите с тем же посетителем. У счётчика открытий отдельный запрос. Ключ владельца должен быть стабилен на протяжении плана.
 
