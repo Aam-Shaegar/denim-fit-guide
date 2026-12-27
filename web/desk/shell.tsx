@@ -16,6 +16,7 @@ import {
   LogOut,
   Menu,
   Palette,
+  PackageOpen,
   Braces,
   RefreshCw,
   Settings2,
@@ -27,6 +28,7 @@ import { HealthPanel, Workspace } from "../portal.js";
 import { Comparison, Pilot, type Economics } from "../analytics.js";
 import { ApiError, type DenimClient } from "../sdk.js";
 import { Journal, Preferences, Team } from "./settings.js";
+import { Catalog } from "./catalog.js";
 import { Branding } from "./branding.js";
 import { Installation, showing } from "./installation.js";
 import { Pattern } from "./pattern.js";
@@ -44,6 +46,7 @@ import {
 
 const pages = {
   home: ["Обзор", House],
+  catalog: ["Каталог", PackageOpen],
   appearance: ["Оформление", Palette],
   install: ["Подключение", Braces],
   team: ["Команда", Users],
@@ -57,7 +60,7 @@ type Page = keyof typeof pages;
 type Navigate = (page: Page) => void;
 type Group = [string, Page[]];
 const adminMenu: Group[] = [
-  ["Магазин", ["home", "appearance", "install", "team", "options"]],
+  ["Магазин", ["home", "catalog", "appearance", "install", "team", "options"]],
   ["Контроль", ["analytics", "health", "log"]],
 ];
 
@@ -83,6 +86,7 @@ function Overview({
   const items: [string, boolean, Page][] = [
     ["Сохранить оформление", Boolean(status.draft), "appearance"],
     ["Указать адрес витрины", status.domains.length > 0, "options"],
+    ["Загрузить сетку и остатки", status.inventory.in_stock > 0, "catalog"],
     ["Проверить подбор на товаре", status.verified, "appearance"],
     ["Опубликовать виджет", shown, "install"],
   ];
@@ -100,7 +104,7 @@ function Overview({
     [
       "Есть в наличии",
       status.inventory.in_stock,
-      "из " + amount(status.inventory.variants) + " вариантов",
+      "из " + amount(status.inventory.variants) + " SKU",
     ],
     ["Сравнения", health?.usage.comparisons, "за текущий месяц"],
     ["Выданные заказы", health?.usage.delivered_units, "товаров за месяц"],
@@ -260,7 +264,12 @@ export function Desk({ identity, client, quit, notice }: OfficeProps) {
   const admin = identity.role === "admin";
   const groups: Group[] = admin
     ? adminMenu
-    : [[roles[identity.role], ["work"]]];
+    : [
+        [
+          roles[identity.role],
+          identity.role === "technologist" ? ["catalog", "work"] : ["work"],
+        ],
+      ];
   const [page, setPage] = useState<Page>(admin ? "home" : "work");
   const [company, setCompany] = useState<Company>();
   const [busy, setBusy] = useState(false);
@@ -386,6 +395,19 @@ export function Desk({ identity, client, quit, notice }: OfficeProps) {
   }
 
   function content() {
+    if (page === "catalog")
+      return (
+        <Catalog
+          identity={identity}
+          client={client}
+          run={run}
+          busy={busy}
+          pending={pending}
+          refresh={reload}
+          problem={problem}
+          design={() => go("appearance")}
+        />
+      );
     if (page === "work")
       return (
         <div className="workspace">

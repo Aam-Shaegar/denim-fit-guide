@@ -1,4 +1,5 @@
 import { chromium, webkit } from "playwright";
+import { checkCatalog } from "./catalog.mjs";
 import { checkBranding } from "./branding.mjs";
 import { checkOffice } from "./office.mjs";
 import { checkEmbed } from "./embed.mjs";
@@ -561,6 +562,7 @@ try {
   await checkEmbed({ page, context, origin, shot, accessibility, reset });
   await checkOffice({ page, context, origin, shot, accessibility });
   await checkBranding({ page, context, origin, shot, accessibility });
+  await checkCatalog({ page, context, origin, shot, accessibility });
   assert.deepEqual(faults, []);
 } finally {
   await browser.close();
