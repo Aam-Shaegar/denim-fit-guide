@@ -7,9 +7,9 @@
 Собирайте из чистой копии конкретного тега. Нужен Docker с BuildKit и Compose. Базовые образы в Dockerfile закреплены по digest. Установка в контейнере использует [uv sync](https://docs.astral.sh/uv/guides/integration/docker/) с uv.lock. Образ API не включает обучение и витрину стенда. Образ инференса не получает базу и настройки магазинов. Образ обучения запускайте по отдельному заданию.
 
 ```sh
-docker build --target api -t denim-api:rc1 .
-docker build --target training --build-arg TF_CODE_VERSION="$(git rev-parse HEAD)" -t denim-training:rc1 .
-docker build --target inference -t denim-inference:rc1 .
+docker build --target api -t denim-api:1.0.0 .
+docker build --target training --build-arg TF_CODE_VERSION="$(git rev-parse HEAD)" -t denim-training:1.0.0 .
+docker build --target inference -t denim-inference:1.0.0 .
 docker build --target client --output type=local,dest=.state/client .
 ```
 
@@ -20,7 +20,7 @@ docker build --target client --output type=local,dest=.state/client .
 Нужны нативные зависимости разработки и OpenSSL с поддержкой req -addext. Предварительно обучите синтетическую модель по [инструкции](../ml/README.md).
 
 ```sh
-.venv/bin/python -m tools.containers --api denim-api:rc1 --inference denim-inference:rc1 --model .state/model
+.venv/bin/python -m tools.containers --api denim-api:1.0.0 --inference denim-inference:1.0.0 --model .state/model
 ```
 
 Команда создаёт временный проект Compose и закрытый каталог одноразовых ключей. Она дважды выполняет миграции, подключает администратора, проверяет TOTP, готовность API и прямой прогноз, импорт CSV и его повтор, публикацию worker, выдачу W30, TLS двух подключений к PostgreSQL, закрытие организации и отзыв сессии. Во временной сети TLS для S3 завершается в Nginx. Ключи пользователей API и worker в базе разные. Тест использует один временный ключ SeaweedFS для обоих процессов. Изоляцию IAM реального провайдера нужно проверять отдельно. Подключение синтетической модели к решениям магазина заблокировано, прямой вызов проверяет выполнение весов в Linux. Проект удаляется в finally. При жёстком прерывании сверяйте случайное имя с выводом docker compose ls. Не удаляйте чужие тома.
@@ -85,7 +85,7 @@ docker compose -f deploy/compose.yaml up -d --wait api worker
 mkdir -p .state/before
 git archive v1.0.0-rc.1 | tar -xf - -C .state/before
 docker build --target api -t denim-api:before .state/before
-.venv/bin/python -m tools.containers --api denim-api:rc1 --previous-api denim-api:before --inference denim-inference:rc1 --model .state/model
+.venv/bin/python -m tools.containers --api denim-api:1.0.0 --previous-api denim-api:before --inference denim-inference:1.0.0 --model .state/model
 ```
 
 Команда заменяет API и обработчик дважды. Она сверяет идентификаторы образов, ответ на прежний ключ, кандидатов на новом ключе и число миграций после каждого переключения. Для инференса сверяются образ и время начала работы процесса. Отдельно проверьте доступность и свежесть данных в реальном контуре. Поставлять старую версию в работающий магазин без проверки совместимости нельзя. Кандидат не обслуживает гостевой виджет и самостоятельный вход сотрудников. Для отмены обновления отдельной компании используйте [прежнюю установку и её тома](company.md). При аварийном откате ограничьте приём событий до сверки и повторите выгрузку из доверенного журнала магазина.
