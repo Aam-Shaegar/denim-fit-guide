@@ -76,7 +76,10 @@ class PgProfiles:
                 ON CONFLICT DO NOTHING""",
                 self.scope,
             )
-        self.db.execute("DELETE FROM access_session WHERE shop=%s AND owner_id=%s", self.scope)
+        self.db.execute(
+            "DELETE FROM access_session WHERE shop=%s AND owner_id=%s AND role='shopper'",
+            self.scope,
+        )
 
     def purge(self):
         task = self.db.execute(

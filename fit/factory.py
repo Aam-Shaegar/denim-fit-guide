@@ -30,7 +30,17 @@ def merchants():
         shop_name(name): Credentials(**raw)
         for name, raw in json.loads(Path(os.environ["TF_SHOPS_FILE"]).read_text()).items()
     }
-    keys = [key for cfg in shops.values() for key in (cfg.integration_key, cfg.event_key)]
+    keys = [
+        key
+        for cfg in shops.values()
+        for key in (
+            cfg.integration_key,
+            cfg.event_key,
+            cfg.model_key,
+            *(cfg.factors or {}).values(),
+        )
+        if key
+    ]
     if not shops or len(keys) != len(set(keys)):
         raise ValueError("shop credentials")
     return shops

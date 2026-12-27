@@ -1,7 +1,8 @@
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from fastapi import Body, Depends, FastAPI
-from pydantic import Field, StrictBool
+from pydantic import Field, StrictBool, field_validator
 
 from fit.domain.fit import SizeError
 from fit.service.access import Access
@@ -22,7 +23,7 @@ from fit.transport.views import (
 
 
 class StaffLogin(SessionRequest):
-    code: str = Field(pattern=r"^\d{6}$")
+    code: str = Field(pattern=r"^[0-9]{6}$")
 
 
 class Consent(Input):
@@ -50,6 +51,19 @@ class Domain(Input):
         pattern=r"^https://[a-z0-9][a-z0-9.-]*[a-z0-9](?::[0-9]{1,5})?$", max_length=250
     )
     active: StrictBool
+
+    @field_validator("origin")
+    @classmethod
+    def valid_origin(cls, origin: str) -> str:
+        address = urlsplit(origin)
+        if not address.hostname or address.port == 0:
+            raise ValueError("storefront")
+        if any(
+            not label or len(label) > 63 or label.startswith("-") or label.endswith("-")
+            for label in address.hostname.split(".")
+        ):
+            raise ValueError("domain")
+        return origin
 
 
 class Grant(Input):

@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import re
@@ -39,6 +40,12 @@ class Credentials:
             )
         ):
             raise ValueError("distinct server credentials required")
+        for owner, secret in (self.factors or {}).items():
+            if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", owner) or not re.fullmatch(
+                r"[A-Z2-7]{32,128}", secret
+            ):
+                raise ValueError("second factor configuration")
+            base64.b32decode(secret + "=" * (-len(secret) % 8))
 
 
 class Sessions(Protocol):

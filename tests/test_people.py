@@ -107,3 +107,36 @@ def test_second_factor_and_revocation(api):
         ).status_code
         == 403
     )
+
+
+def test_duplicate_customer_and_staff_names(api):
+    employee = token(api, "support", "v1")
+    assert api.client.put(
+        "/v1/profile/consent", headers=api.headers, json={"store": True}
+    ).is_success
+    answer = api.client.post(PATH, headers=api.headers, json=RAW).json()
+    path = "/v1/support/" + answer["decision_id"]
+    assert api.client.get(path, headers=employee).is_success
+    assert api.client.delete("/v1/profile", headers=api.headers).status_code == 202
+    assert api.client.get(path, headers=employee).is_success
+    assert api.client.get("/v1/profile", headers=api.headers).status_code == 403
+
+
+def test_strict_host_and_code(api):
+    admin = token(api, "admin")
+    c = api.client
+    for host in (
+        "a..example",
+        "a.-example",
+        "a.example-:30",
+        "x." + "a" * 64,
+        "a.example:0",
+        "a.example:70000",
+    ):
+        payload = {"origin": "https://" + host, "active": True}
+        assert c.put("/v1/admin/domains", headers=admin, json=payload).status_code == 422
+    for host in ("x.example:65535", "x.example:1", "x.example", "xn--80a.example"):
+        payload = {"origin": "https://" + host, "active": True}
+        c.put("/v1/admin/domains", headers=admin, json=payload).raise_for_status()
+    payload = {"owner": "v1", "origin": ORIGIN, "code": "٠١٢٣٤٥"}
+    assert c.post("/v1/staff/sessions", headers=api.merchant, json=payload).status_code == 422

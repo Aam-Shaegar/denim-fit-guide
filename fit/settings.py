@@ -36,6 +36,9 @@ def checked_url(value: str):
     uri = urlsplit(value)
     if (
         not uri.hostname
+        or uri.port == 0
+        or uri.netloc.endswith(":")
+        or any(c.isspace() or not c.isprintable() for c in value)
         or uri.username is not None
         or uri.password is not None
         or uri.query

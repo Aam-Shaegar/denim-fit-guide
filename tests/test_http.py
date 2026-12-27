@@ -150,3 +150,21 @@ def test_documented_request_response(api):
     api.rec.identify = lambda: "d_812"
     received = api.client.post(PATH, headers=api.headers, json=query)
     assert received.status_code == 200 and received.json() == answer
+
+
+def test_database_unavailable_and_transaction_rollback(api):
+    from unittest.mock import patch
+
+    from psycopg import OperationalError
+    from psycopg_pool import PoolClosed, PoolTimeout
+
+    from fit.repository.pg import PgDecisionStore
+
+    with patch.object(PgDecisionStore, "complete", side_effect=OperationalError("internal detail")):
+        failed = api.client.post(PATH, headers=api.headers, json=RAW)
+        assert failed.status_code == 503 and failed.json() == {"code": "database"}
+    assert api.client.post(PATH, headers=api.headers, json=RAW).is_success
+    for problem in (PoolClosed, PoolTimeout):
+        with patch.object(api.db.pool, "connection", side_effect=problem("private")):
+            unavailable = api.client.get("/v1/profile", headers=api.headers)
+            assert unavailable.status_code == 503 and unavailable.json() == {"code": "database"}

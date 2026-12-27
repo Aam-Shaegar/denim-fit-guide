@@ -2,11 +2,11 @@ from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import datetime
 
-from psycopg import Connection
+from psycopg import Connection, OperationalError
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, PoolClosed, PoolTimeout
 
 from fit.domain.features import Features
 from fit.domain.fit import Garment, Measurement, Method, Variant, VariantKey, Zone
@@ -15,7 +15,16 @@ from fit.repository.monitoring import PgMonitoring
 from fit.repository.orders import PgEvents
 from fit.repository.people import PgOperations, PgProfiles
 from fit.repository.sessions import PgSessions
-from fit.service.ports import Actor, Conflict, Forbidden, Job, Missing, Problem, Snapshot
+from fit.service.ports import (
+    Actor,
+    Conflict,
+    Forbidden,
+    Job,
+    Missing,
+    Problem,
+    Snapshot,
+    Unavailable,
+)
 from fit.service.rollout import Release, Trial
 
 
@@ -356,16 +365,19 @@ class Database:
 
     @contextmanager
     def transaction(self, actor: Actor, *, consistent=False):
-        with self.pool.connection() as conn, conn.transaction():
-            if consistent:
-                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            conn.execute("SELECT set_config('app.shop',%s,true)", (actor.shop,))
-            if (
-                actor.authenticated
-                and not conn.execute(
-                    """SELECT 1 FROM access_session WHERE shop=%s AND session_id=%s AND role=%s AND owner_id=%s AND expires_at>now() FOR KEY SHARE""",
-                    (actor.shop, actor.session, actor.role, actor.owner),
-                ).fetchone()
-            ):
-                raise Forbidden("session")
-            yield PgUnit(conn, actor)
+        try:
+            with self.pool.connection() as conn, conn.transaction():
+                if consistent:
+                    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                conn.execute("SELECT set_config('app.shop',%s,true)", (actor.shop,))
+                if (
+                    actor.authenticated
+                    and not conn.execute(
+                        """SELECT 1 FROM access_session WHERE shop=%s AND session_id=%s AND role=%s AND owner_id=%s AND expires_at>now() FOR KEY SHARE""",
+                        (actor.shop, actor.session, actor.role, actor.owner),
+                    ).fetchone()
+                ):
+                    raise Forbidden("session")
+                yield PgUnit(conn, actor)
+        except (OperationalError, PoolClosed, PoolTimeout) as exc:
+            raise Unavailable("database") from exc

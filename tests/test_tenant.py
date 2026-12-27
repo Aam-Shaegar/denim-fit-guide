@@ -58,6 +58,10 @@ def test_environment_and_secrets(monkeypatch, tmp_path):
     for bad in (
         "http://store.example",
         "https://bad@store.example",
+        "https://store.example:0",
+        "https://store.example:67553",
+        "https://store.example:",
+        "https://store example",
         "https://store.example?a=1",
         "file:///tmp",
     ):
@@ -147,3 +151,36 @@ def test_runtime_roles(grid, files):
             assert unit.catalog.snapshot("B-410-blue").version == "c18"
         with tx(replace(SYSTEM, shop="alt")) as unit:
             assert not unit.catalog.snapshot("B-410-blue").items
+
+
+def test_factor_and_inference_credentials_are_scoped(tmp_path, monkeypatch):
+    from secrets import token_hex
+
+    import pyotp
+
+    from fit.factory import merchants
+
+    def config():
+        return {
+            "integration_key": token_hex(32),
+            "event_key": token_hex(32),
+            "model_key": token_hex(32),
+            "model_url": "https://model.example",
+            "factors": {"operator": pyotp.random_base32()},
+        }
+
+    path = tmp_path / "shops"
+    monkeypatch.setenv("TF_SHOPS_FILE", str(path))
+    original, other = config(), config()
+    path.write_text(json.dumps({"a": original, "b": other}))
+    assert set(merchants()) == {"a", "b"}
+    for change in (
+        {"model_key": original["model_key"]},
+        {"factors": original["factors"]},
+        {"factors": {"operator": "short"}},
+        {"factors": {"operator": "A" * 33}},
+        {"factors": {"bad name": pyotp.random_base32()}},
+    ):
+        path.write_text(json.dumps({"a": original, "b": other | change}))
+        with pytest.raises(ValueError):
+            merchants()

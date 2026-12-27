@@ -2423,7 +2423,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "pattern": "^\\d{6}$",
+            "pattern": "^[0-9]{6}$",
             "title": "Code",
             "type": "string"
           },
