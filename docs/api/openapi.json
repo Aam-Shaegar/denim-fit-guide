@@ -605,6 +605,28 @@
             "title": "Margin Kopecks",
             "type": "integer"
           },
+          "new_collection": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Collection"
+          },
+          "new_customer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Customer"
+          },
           "occurred_at": {
             "format": "date-time",
             "title": "Occurred At",
@@ -692,6 +714,11 @@
                 "type": "null"
               }
             ]
+          },
+          "voluntary_pair": {
+            "default": false,
+            "title": "Voluntary Pair",
+            "type": "boolean"
           },
           "window_days": {
             "default": 14,

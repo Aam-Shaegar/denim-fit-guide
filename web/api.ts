@@ -580,6 +580,8 @@ export interface components {
         | "correct";
       line_id: components["schemas"]["Identifier"];
       margin_kopecks?: number;
+      new_collection?: boolean | null;
+      new_customer?: boolean | null;
       occurred_at: string;
       order_id?: components["schemas"]["Identifier"] | null;
       quantity?: number;
@@ -591,6 +593,7 @@ export interface components {
       sku: components["schemas"]["Identifier"];
       style_id?: components["schemas"]["Identifier"] | null;
       visit_id?: components["schemas"]["Identifier"] | null;
+      voluntary_pair?: boolean;
       window_days?: number;
     };
     Experiment: {

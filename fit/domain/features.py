@@ -23,6 +23,16 @@ class Features:
     hip_shift: int
 
     def __post_init__(self):
+        if any(
+            not isinstance(x, str) or not x.strip() or len(x) > 100
+            for x in (self.sku, self.brand, self.style, self.size)
+        ):
+            raise ValueError("identity")
+        if any(
+            type(x) is not int
+            for x in (self.preference, self.cut, self.reference_cut, self.hip_shift)
+        ):
+            raise ValueError("feature type")
         if (
             not {"waist", "inseam"} <= set(self.delta) <= set(Zone)
             or self.delta.keys() != self.tolerance.keys()

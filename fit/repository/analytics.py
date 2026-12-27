@@ -13,6 +13,13 @@ class PgAnalysis:
             "enabled"
         ]
 
+    def frozen(self):
+        return bool(
+            self.db.execute(
+                "SELECT 1 FROM experiment WHERE shop=%s AND state='running'", (self.shop,)
+            ).fetchone()
+        )
+
     def ready(self):
         return self.db.execute(
             """WITH latest AS (

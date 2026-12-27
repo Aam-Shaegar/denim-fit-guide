@@ -1,4 +1,6 @@
+import hashlib
 import json
+from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -21,9 +23,13 @@ class Example:
     delivered: int
     size_returns: int
     unknown: int
-    new_customer: bool
+    new_customer: bool | None
     multiple: bool
     fitting: bool = False
+    collection: bool | None = None
+    request: str | None = None
+    candidates: tuple[Features, ...] = ()
+    synthetic_source: bool = False
 
     def __post_init__(self):
         if (
@@ -38,29 +44,79 @@ class Example:
             or not 0 <= self.unknown <= self.delivered
         ):
             raise ValueError("count")
+        if (
+            any(type(x) is not int for x in (self.delivered, self.size_returns, self.unknown))
+            or not 1 <= self.delivered <= 10000
+        ):
+            raise ValueError("quantity")
+        if not set(self.ratings) <= set(Zone) or any(
+            type(x) is not bool for x in (self.multiple, self.fitting, self.synthetic_source)
+        ):
+            raise ValueError("label type")
+        if any(x is not None and type(x) is not bool for x in (self.new_customer, self.collection)):
+            raise ValueError("cohort")
+        if self.candidates and (
+            not self.request
+            or self.features not in self.candidates
+            or len(self.candidates) > 200
+            or len({v.sku for v in self.candidates}) != len(self.candidates)
+            or any(
+                (v.style, v.brand) != (self.features.style, self.features.brand)
+                for v in self.candidates
+            )
+        ):
+            raise ValueError("candidate snapshot")
         if not set(self.ratings.values()) <= {"tight", "fits", "loose"}:
             raise ValueError("label")
 
 
-def snapshot(transactions: Transactions, worker: Actor, as_of: datetime) -> list[Example]:
+def snapshot(
+    transactions: Transactions, worker: Actor, as_of: datetime, *, checked=False
+) -> list[Example]:
     worker.allow("worker")
     rule = TrainingEligibility()
     with transactions(worker) as tx:
-        outcomes = OutcomeBuilder().build_as_of(tx.events.until(as_of), as_of)
+        if checked:
+            tx.events.reconcile_daily()
+            if tx.analysis.frozen():
+                raise ValueError("experiment frozen")
+            if not tx.events.current():
+                raise ValueError("reconciliation pending")
+        events = tx.events.until(as_of)
         captured = {
             (x["decision_id"], x["sku"]): x
             for x in tx.profiles.inputs()
             if rule.allows(x, x["captured_at"]) and x["captured_at"] <= as_of
         }
+    outcomes = OutcomeBuilder().build_as_of(events, as_of)
+    purchases = {}
+    first_action = {}
+    for event in events:
+        if event.kind in ("purchase", "exchange", "delivery"):
+            first_action[event.line_id] = min(
+                first_action.get(event.line_id, event.occurred_at), event.occurred_at
+            )
+        if event.kind == "purchase":
+            purchases[event.line_id] = event
+    paired = {e.line_id for e in events if e.kind == "feedback" and e.voluntary_pair}
+    grids = defaultdict(list)
+    for (decision, _), row in captured.items():
+        grids[decision].append(Features(**row["features"]))
+
+    def code(value):
+        return hashlib.sha256(f"{worker.shop}:{value}".encode()).hexdigest()
+
     examples = []
     for o in outcomes:
         row = captured.get((o.decision_id, o.sku))
-        if not row or row["captured_at"] > o.mature_at:
+        if not row or row["captured_at"] > first_action[o.line_id]:
             continue
         vector = Features(**row["features"])
+        purchase = purchases.get(o.line_id)
+        candidates = tuple(sorted(grids[o.decision_id], key=lambda x: x.sku))
         examples.append(
             Example(
-                o.chain,
+                code(o.chain),
                 row["captured_at"],
                 o.mature_at,
                 vector,
@@ -68,11 +124,15 @@ def snapshot(transactions: Transactions, worker: Actor, as_of: datetime) -> list
                 o.delivered,
                 o.size_returns,
                 o.unknown,
-                not vector.hip_shift,
+                purchase.new_customer if purchase else None,
                 o.multiple,
+                o.line_id in paired,
+                purchase.new_collection if purchase else None,
+                code(o.decision_id),
+                candidates if len(candidates) <= 200 else (),
             )
         )
-    return examples
+    return sorted(examples, key=lambda r: (r.when, r.chain, r.features.sku))
 
 
 def split(
@@ -84,9 +144,29 @@ def split(
 ):
     if not train_end < cal_end < test_end:
         raise ValueError("cutoffs")
-    groups = {}
+    links = {}
+
+    def root(chain):
+        trail = []
+        while chain in links:
+            trail.append(chain)
+            chain = links[chain]
+        for previous in trail:
+            links[previous] = chain
+        return chain
+
+    requests = {}
     for row in rows:
-        groups.setdefault(row.chain, []).append(row)
+        if row.request:
+            first = requests.setdefault(row.request, row)
+            if first.when != row.when or first.candidates != row.candidates:
+                raise ValueError("request changed")
+            a, b = root(row.chain), root(first.chain)
+            if a != b:
+                links[a] = b
+    groups = defaultdict(list)
+    for row in rows:
+        groups[root(row.chain)].append(row)
     result = {"train": [], "calibration": [], "test": [], "excluded": []}
     for group in groups.values():
         start = min(x.when for x in group)
@@ -116,6 +196,7 @@ def read(path: Path) -> list[Example]:
         raw = json.loads(line)
         for k in ("when", "mature"):
             raw[k] = datetime.fromisoformat(raw[k])
+        raw["candidates"] = tuple(Features(**x) for x in raw.get("candidates", []))
         rows.append(Example(**(raw | {"features": Features(**raw["features"])})))
     return rows
 
@@ -158,7 +239,8 @@ def synthetic(count: int = 6000, seed: int = 410) -> list[Example]:
             round(rng.gauss(0, 9)),
         ]
         shift = rng.choice([10, -10]) if i % 3 == 0 else 0
-        for neighbor in range(2 if i % 11 == 0 else 1):
+        choices = []
+        for neighbor in (-1, 0, 1):
             variant = Variant(
                 VariantKey("lab", style, "blue", "b", "W" + str(size + neighbor)),
                 f"{style}-{size + neighbor}",
@@ -174,6 +256,8 @@ def synthetic(count: int = 6000, seed: int = 410) -> list[Example]:
             )
             compared = policy.compare(req, [variant], shift)[0]
             vector = builder.build(req, compared, shift)
+            choices.append(vector)
+        for vector in choices[1:] if i % 11 == 0 else choices[1:2]:
             ratings = {}
             mismatch = 0
             for z in zones:
@@ -202,6 +286,10 @@ def synthetic(count: int = 6000, seed: int = 410) -> list[Example]:
                     not shift,
                     i % 9 == 0,
                     i % 11 == 0,
+                    style.endswith("-fresh"),
+                    f"r-{i}",
+                    tuple(choices),
+                    True,
                 )
             )
     return sorted(result, key=lambda r: r.when)

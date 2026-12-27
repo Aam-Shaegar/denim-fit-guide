@@ -355,8 +355,10 @@ class Database:
                 raise RuntimeError("runtime database role or row policy")
 
     @contextmanager
-    def transaction(self, actor: Actor):
+    def transaction(self, actor: Actor, *, consistent=False):
         with self.pool.connection() as conn, conn.transaction():
+            if consistent:
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             conn.execute("SELECT set_config('app.shop',%s,true)", (actor.shop,))
             if (
                 actor.authenticated

@@ -1,19 +1,26 @@
 import argparse
 import hashlib
 import json
-from datetime import datetime
+import re
+from dataclasses import replace
+from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 from fit.factory import storage
 from fit.repository.pg import Database
 from fit.service.ports import Actor, BlobStore
-from fit.settings import database_url, isolated, shop_list
+from fit.settings import database_url, isolated, shop_list, shop_name
 from ml.dataset import dumps, snapshot
 
 
 def upload(store: BlobStore, shop: str, path: Path) -> str:
     info = json.loads((path / "release.json").read_text())
-    prefix = f"{shop}/registry/{info['version']}"
+    if not re.fullmatch(r"[a-f0-9]{16}", info["version"]):
+        raise ValueError("version identifier")
+    if json.loads((path / "metrics.json").read_text())["version"] != info["version"]:
+        raise ValueError("metrics version")
+    prefix = f"{shop_name(shop)}/registry/{info['version']}"
     files = ("fit.cbm", "risk.cbm", "metrics.json", "release.json")
     for name in files:
         data = (path / name).read_bytes()
@@ -21,14 +28,16 @@ def upload(store: BlobStore, shop: str, path: Path) -> str:
         if name.endswith(".cbm") and digest != info["hashes"][name[:-4]]:
             raise ValueError("weights changed")
         key = prefix + "/" + name
-        store.put(key, data)
+        store.put_once(key, data)
         if store.get(key) != data:
             raise ValueError("object mismatch")
     return prefix
 
 
 def download(store: BlobStore, shop: str, path: Path, version: str, digest: str):
-    prefix = f"{shop}/registry/{version}"
+    if not re.fullmatch(r"[a-f0-9]{16}", version):
+        raise ValueError("version identifier")
+    prefix = f"{shop_name(shop)}/registry/{version}"
     manifest = store.get(prefix + "/release.json")
     if hashlib.sha256(manifest).hexdigest() != digest:
         raise ValueError("unapproved manifest")
@@ -46,22 +55,30 @@ def download(store: BlobStore, shop: str, path: Path, version: str, digest: str)
         (path / name).write_bytes(data)
 
 
-def export_snapshot(db, store, shop, when):
+def eligible(db, shop, when):
+    if not when.tzinfo or when > datetime.now(UTC):
+        raise ValueError("use a known instant")
     actor = Actor(shop, "batch", "dataset", "worker")
-    with db.transaction(actor) as tx:
-        tx.events.reconcile_daily()
-        if not tx.events.current():
-            raise ValueError("reconciliation pending")
-    rows = snapshot(db.transaction, actor, when)
+    rows = snapshot(partial(db.transaction, consistent=True), actor, when, checked=True)
+    if isolated():
+        return [replace(r, synthetic_source=True) for r in rows]
+    return rows
+
+
+def save_snapshot(store, shop, rows):
     if not rows:
         raise ValueError("empty eligible slice")
     data = dumps(rows)
     digest = hashlib.sha256(data).hexdigest()
-    key = f"{shop}/slices/{digest}"
-    store.put(key, data)
+    key = f"{shop_name(shop)}/slices/{digest}"
+    store.put_once(key, data)
     if store.get(key) != data:
         raise ValueError("snapshot mismatch")
     return key
+
+
+def export_snapshot(db, store, shop, when):
+    return save_snapshot(store, shop, eligible(db, shop, when))
 
 
 def main():

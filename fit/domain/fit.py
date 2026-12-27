@@ -157,14 +157,20 @@ class Compared:
 
     def indistinguishable(self, other: Compared) -> bool:
         a, b = self.item.garment, other.item.garment
-        return (
-            (a.cut, a.stretch) == (b.cut, b.stretch)
-            and self.zones.keys() == other.zones.keys()
-            and all(
-                abs(d.delta - other.zones[z].delta) <= min(d.tolerance, other.zones[z].tolerance)
-                for z, d in self.zones.items()
-            )
+        return (a.cut, a.stretch) == (b.cut, b.stretch) and indistinguishable(
+            {z: d.delta for z, d in self.zones.items()},
+            {z: d.tolerance for z, d in self.zones.items()},
+            {z: d.delta for z, d in other.zones.items()},
+            {z: d.tolerance for z, d in other.zones.items()},
         )
+
+
+def indistinguishable(
+    first: dict, first_tolerance: dict, second: dict, second_tolerance: dict
+) -> bool:
+    return first.keys() == second.keys() and all(
+        abs(first[z] - second[z]) <= min(first_tolerance[z], second_tolerance[z]) for z in first
+    )
 
 
 @dataclass(frozen=True)
@@ -200,6 +206,12 @@ class FitPolicy:
             result.append(Compared(v, zones))
         return result
 
+    @classmethod
+    def model_priority(cls, score: FitScore, best: float, geometry_loss: int):
+        if score.fit >= cls.min_fit and best - score.fit <= cls.near_fit:
+            return 0, score.risk, -score.fit, geometry_loss
+        return 1, -score.fit, score.risk, geometry_loss
+
     def decide(
         self, req: Request, options: list[Compared], scores: dict[str, FitScore] | None = None
     ) -> Verdict:
@@ -215,16 +227,7 @@ class FitPolicy:
         if scores:
             best = max(s.fit for s in scores.values())
             if best >= self.min_fit:
-
-                def rank(c: Compared):
-                    s = scores[c.item.sku]
-                    return (
-                        (0, s.risk, -s.fit, c.loss)
-                        if best - s.fit <= self.near_fit
-                        else (1, -s.fit, s.risk, c.loss)
-                    )
-
-                ordered.sort(key=rank)
+                ordered.sort(key=lambda c: self.model_priority(scores[c.item.sku], best, c.loss))
             elif (
                 not req.reference.hip
                 and not req.allow_partial

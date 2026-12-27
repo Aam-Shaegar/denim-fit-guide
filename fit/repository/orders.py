@@ -23,7 +23,12 @@ class PgEvents:
             (self.shop, event.event_id),
         ).fetchone()
         if old:
-            if old["payload"] != raw:
+            previous = {
+                "new_customer": None,
+                "new_collection": None,
+                "voluntary_pair": False,
+            } | old["payload"]
+            if previous != raw:
                 raise Conflict("event_payload")
             return False
         if (
@@ -98,6 +103,12 @@ class PgEvents:
                 Jsonb(raw),
             ),
         )
+        if event.kind == "delivery":
+            self.db.execute(
+                """UPDATE reconciliation SET delivered=delivered+%s,checked_at=now()
+                WHERE shop=%s AND day=%s::timestamptz::date""",
+                (event.quantity, self.shop, event.occurred_at),
+            )
         return True
 
     def until(self, as_of: datetime) -> list[OrderEvent]:
@@ -117,6 +128,7 @@ class PgEvents:
         ]
 
     def reconcile(self, day: str, expected: int | None, complete: bool):
+        self.db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("event:" + self.shop,))
         return self.db.execute(
             """INSERT INTO reconciliation(shop,day,expected,delivered,complete)
             SELECT %s,%s,%s,coalesce(sum(quantity),0),%s FROM order_event WHERE shop=%s AND kind='delivery' AND occurred_at::date=%s
@@ -142,7 +154,8 @@ class PgEvents:
     def current(self) -> bool:
         return self.db.execute(
             """SELECT coalesce(bool_and(complete AND expected IS NOT NULL AND
-                abs(delivered-expected)<=0.01 * expected), false) AND max(day)>=CURRENT_DATE-1 AS ok
+                abs(delivered-expected)<=0.01 * expected), false)
+                AND max(day)=CURRENT_DATE-1 AND count(*)=CURRENT_DATE-min(day) AS ok
             FROM reconciliation WHERE shop=%s AND day>=CURRENT_DATE-30 AND day<CURRENT_DATE""",
             (self.shop,),
         ).fetchone()["ok"]

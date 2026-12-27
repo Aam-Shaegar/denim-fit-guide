@@ -32,7 +32,8 @@ FROM base AS training
 COPY --from=model_packages /app/.venv .venv
 COPY fit fit
 COPY ml ml
-COPY ops/__init__.py ops/artifacts.py ops/
+COPY uv.lock ./
+COPY ops/__init__.py ops/artifacts.py ops/weekly.py ops/
 USER 10003:10003
 CMD ["python","-m","ml.train","--out","/output/bundle"]
 

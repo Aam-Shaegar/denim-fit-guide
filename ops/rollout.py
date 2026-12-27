@@ -30,6 +30,8 @@ def activate(dsn: str, shop: str, mode: str, brands: list[str], path: Path | Non
         if stage not in {"development", "test"}:
             if info["source"] != "partner" or (mode != "shadow" and not metrics["screen_gate"]):
                 raise ValueError("quality gate")
+            if mode == "canary" and not set(brands) <= set(metrics.get("qualified_brands", [])):
+                raise ValueError("brand gate")
             if mode == "live":
                 raise ValueError("pilot is limited to five percent")
             approvals = json.loads(Path(os.environ["TF_APPROVALS_FILE"]).read_text())[shop]

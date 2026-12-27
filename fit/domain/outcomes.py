@@ -34,6 +34,9 @@ class OrderEvent:
     ratings: dict[str, str] = field(default_factory=dict)
     corrects: str | None = None
     received_at: datetime | None = None
+    new_customer: bool | None = None
+    new_collection: bool | None = None
+    voluntary_pair: bool = False
 
     @property
     def received(self):

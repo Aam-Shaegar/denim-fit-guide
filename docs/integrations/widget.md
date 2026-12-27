@@ -6,8 +6,13 @@
 import { DenimClient } from "./sdk.js"
 import { mount } from "./widget.js"
 
-export function connect(target, session, shop) {
+export async function connect(target, session, shop) {
   const client = new DenimClient(session)
+  const visit = await client.send("/v1/visits", "POST")
+  shop.rememberVisit(visit.visit_id)
+  if (!visit.enabled) return () => client.close()
+  const opened = () => client.send("/v1/visits/open", "POST").catch(shop.onTrackingError)
+  if (visit.visit_id) target.addEventListener("focusin", opened, {once: true})
   const unmount = mount(target, {
     style: "B-410-blue",
     session,
@@ -17,11 +22,14 @@ export function connect(target, session, shop) {
     onManual: () => shop.focusSizes()
   })
   return async () => {
+    target.removeEventListener("focusin", opened)
     unmount()
     await client.close()
   }
 }
 ```
+
+Для эксперимента на каждой подходящей карточке перед загрузкой виджета получите назначение. Лучше вызывать POST /v1/visits из независимой части витрины, как в web/shop.ts, чтобы сбой загрузки модуля не менял состав групп. Сохраните visit_id и при ручном выборе в контроле. При ошибке назначения оставьте штатную сетку, восстановите соединение и повторите с тем же посетителем. У счётчика открытий отдельный запрос. Ключ владельца должен быть стабилен на протяжении плана.
 
 Держите штатный выбор и корзину вне модуля и вне его контейнера. Callback меняет только выбор. При ручном изменении уберите прежний decision_id. При оформлении перепроверьте выбранный SKU и передайте связанный идентификатор в событии покупки. Подписку исполняет магазин. На локальной витрине она хранится в браузере, уведомление показывается при следующей загрузке после пополнения.
 

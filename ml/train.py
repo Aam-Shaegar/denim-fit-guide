@@ -3,18 +3,19 @@ import hashlib
 import json
 import os
 import platform
+import re
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
-from time import perf_counter
+from time import perf_counter, process_time
 
 import catboost
 import numpy as np
 from catboost import CatBoostClassifier
 
 from fit.domain.features import SCHEMA
-from fit.domain.fit import FitPolicy
+from fit.domain.fit import FitPolicy, Zone, indistinguishable
 from ml.dataset import CUTS, Example, dumps, read, split, synthetic
 from ml.scoring import LABELS, Bundle, file_digest, prior, raw, softmax
 
@@ -45,9 +46,11 @@ def arrays(rows: list[Example], stats: dict):
     for row in rows:
         f = row.features
         p = prior(f, stats)
-        for zone, label in row.ratings.items():
-            if zone not in f.delta:
+        for z in Zone:
+            zone = z.value
+            if zone not in row.ratings or zone not in f.delta:
                 continue
+            label = row.ratings[zone]
             x.append(f.by_zone(zone, p))
             y.append(LABELS.index(label))
             zones.append(zone)
@@ -97,31 +100,39 @@ def interval(values, refs, seed=410):
         groups[row.chain].append(value)
     totals = np.array([(sum(g), len(g)) for g in groups.values()])
     rng = np.random.default_rng(seed)
-    sums = totals[rng.integers(len(totals), size=(400, len(totals)))].sum(axis=1)
+    sums = np.array(
+        [totals[rng.integers(len(totals), size=len(totals))].sum(axis=0) for _ in range(400)]
+    )
     return [float(x) for x in np.quantile(sums[:, 0] / sums[:, 1], [0.025, 0.975])]
 
 
-def evaluation(matrix, models, temperature, holdout):
+def marked_waist(size: str):
+    match = re.fullmatch(r"W([0-9]+)(?:/L[0-9]+)?", size)
+    return int(match[1]) if match else None
+
+
+def evaluation(matrix, models, temperature, holdout, training):
     x, y = matrix["fit"]
     rx, ry = matrix["risk"]
     baseline = softmax(matrix["baseline"], temperature["baseline"])
     fit = softmax(raw(models["fit"], x), temperature["fit"])
     risk = softmax(raw(models["risk"], rx), temperature["risk"])
     examples = matrix["examples"]
+    counts = Counter(x.features.size for x in training)
+    marks = [marked_waist(e.features.size) for e in examples]
     segments = {
         "held_brand": [e.features.brand in holdout for e in examples],
-        "new_customer": [e.new_customer for e in examples],
-        "rare": [e.features.size in {"W26", "W38", "W39"} for e in examples],
-        "collection": [e.features.style.endswith("-fresh") for e in examples],
+        "new_customer": [e.new_customer is True for e in examples],
+        "rare": [counts[e.features.size] < 100 for e in examples],
+        "collection": [e.collection is True for e in examples],
         "multiple": [e.multiple for e in examples],
         "adjacent": [e.fitting for e in examples],
-        "small": [
-            int(e.features.size[1:]) < 30
-            if e.features.size.startswith("W") and e.features.size[1:].isdigit()
-            else False
-            for e in examples
-        ],
+        "small": [n is not None and n < 30 for n in marks],
+        "regular": [n is not None and 30 <= n < 34 for n in marks],
+        "large": [n is not None and n >= 34 for n in marks],
     }
+    for brand in {e.features.brand for e in examples}:
+        segments["brand/" + brand] = [e.features.brand == brand for e in examples]
     for z in set(matrix["zones"]):
         segments[z] = [x == z for x in matrix["zones"]]
     report = {}
@@ -131,7 +142,8 @@ def evaluation(matrix, models, temperature, holdout):
             continue
         subset = [row for row, m in zip(examples, mask, strict=True) if m]
         report[name] = metrics(fit[mask], y[mask]) | {
-            "loss_ci": interval(losses(fit[mask], y[mask]), subset)
+            "loss_ci": interval(losses(fit[mask], y[mask]), subset),
+            "baseline_log_loss": float(losses(baseline[mask], y[mask]).mean()),
         }
     return {
         "fit": metrics(fit, y),
@@ -143,8 +155,88 @@ def evaluation(matrix, models, temperature, holdout):
     }
 
 
+def grid_decision(choices, scores):
+    best = max(s.fit for s in scores)
+    if best < FitPolicy.min_fit:
+        return None
+
+    def rank(row):
+        f, s = row
+        loss = sum(
+            max(0, abs(f.adjusted(z)) - f.tolerance[z]) * (2 if z in ("hip", "waist") else 1)
+            for z in f.delta
+        )
+        return FitPolicy.model_priority(s, best, loss), f.sku
+
+    ordered = sorted(zip(choices, scores, strict=True), key=rank)
+    a = ordered[0][0]
+    if len(ordered) > 1:
+        b = ordered[1][0]
+        if (a.cut, a.stretch) == (b.cut, b.stretch) and indistinguishable(
+            a.delta, a.tolerance, b.delta, b.tolerance
+        ):
+            return None
+    return a.sku
+
+
+def full_coverage(bundle, requests):
+    flat = [feature for batch in requests.values() for feature in batch]
+    scores = []
+    for i in range(0, len(flat), 200):
+        scores.extend(bundle.score(flat[i : i + 200]))
+    offset = 0
+    by_brand = defaultdict(list)
+    for choices in requests.values():
+        group = scores[offset : offset + len(choices)]
+        offset += len(choices)
+        by_brand[choices[0].brand].append(grid_decision(choices, group) is not None)
+    answered = sum(sum(x) for x in by_brand.values())
+    return {
+        "requests": len(requests),
+        "answered": answered,
+        "coverage": answered / max(1, len(requests)),
+        "brand_coverage": {
+            k: {"requests": len(v), "coverage": sum(v) / len(v)}
+            for k, v in sorted(by_brand.items())
+        },
+    }
+
+
+def paired_ranking(groups):
+    pairs = 0
+    wins = []
+    for group in groups:
+        if len(group) < 2 or not all(row.fitting for row, _ in group):
+            continue
+        choices = [row.features for row, _ in group]
+        if len({f.sku for f in choices}) != len(choices):
+            continue
+        common = set.intersection(*(set(r.ratings) & r.features.delta.keys() for r, _ in group))
+        if not common:
+            continue
+        outcomes = {
+            row.features.sku: sum(row.ratings[z] == "fits" for z in common) for row, _ in group
+        }
+        if len(set(outcomes.values())) < 2:
+            continue
+        pairs += 1
+        chosen = grid_decision(choices, [score for _, score in group])
+        if chosen:
+            wins.append(outcomes[chosen] == max(outcomes.values()))
+    return {
+        "pairs": pairs,
+        "answered": len(wins),
+        "accuracy": sum(wins) / len(wins) if wins else None,
+    }
+
+
 def train(rows: list[Example], cuts: tuple, holdout: set[str], out: Path, source: str, seed=410):
     start = perf_counter()
+    cpu = process_time()
+    if source not in ("partner", "synthetic") or (
+        source == "partner" and any(r.synthetic_source for r in rows)
+    ):
+        raise ValueError("dataset provenance")
     parts = split(rows, *cuts, holdout)
     ordered = sorted(parts["train"], key=lambda r: r.when)
     if len(ordered) < 100:
@@ -178,15 +270,29 @@ def train(rows: list[Example], cuts: tuple, holdout: set[str], out: Path, source
         cx, cy = cal[k]
         temperatures[k] = calibrate(raw(model, cx), cy)
     temperatures["baseline"] = calibrate(cal["baseline"], cal["fit"][1])
-    results = evaluation(test, models, temperatures, holdout)
+    results = evaluation(test, models, temperatures, holdout, parts["train"])
     checksum = hashlib.sha256(dumps(rows)).hexdigest()
     code = (
         os.getenv("TF_CODE_VERSION")
         or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     )
+    training_hash = hashlib.sha256(
+        b"".join(
+            p.read_bytes()
+            for p in sorted([*Path("ml").glob("*.py"), *Path("fit/domain").glob("*.py")])
+        )
+    ).hexdigest()
     version = hashlib.sha256(
         json.dumps(
-            [checksum, code, options, [str(c) for c in cuts], sorted(holdout), source],
+            [
+                checksum,
+                code,
+                training_hash,
+                options,
+                [str(c) for c in cuts],
+                sorted(holdout),
+                source,
+            ],
             sort_keys=True,
         ).encode()
     ).hexdigest()[:16]
@@ -197,12 +303,8 @@ def train(rows: list[Example], cuts: tuple, holdout: set[str], out: Path, source
         "version": version,
         "source": source,
         "code": code,
-        "training_code_sha256": hashlib.sha256(
-            b"".join(
-                p.read_bytes()
-                for p in sorted([*Path("ml").glob("*.py"), *Path("fit/domain").glob("*.py")])
-            )
-        ).hexdigest(),
+        "training_code_sha256": training_hash,
+        "lock_sha256": file_digest(Path("uv.lock")),
         "schema": SCHEMA,
         "policy": FitPolicy.version,
         "category": "jeans",
@@ -220,6 +322,8 @@ def train(rows: list[Example], cuts: tuple, holdout: set[str], out: Path, source
             "numpy": np.__version__,
             "catboost": catboost.__version__,
             "machine": platform.machine(),
+            "system": platform.system(),
+            "cores": os.cpu_count(),
         },
     }
     (out / "release.json").write_text(json.dumps(manifest, sort_keys=True, indent=2))
@@ -234,28 +338,18 @@ def train(rows: list[Example], cuts: tuple, holdout: set[str], out: Path, source
     requests = defaultdict(list)
     for row, score in zip(eligible, scores, strict=True):
         if len(row.features.delta) == 4:
-            requests[row.chain, row.when].append((row, score))
+            requests[row.request or (row.chain, row.when)].append((row, score))
     results["candidate_fraction"] = float(np.mean([s.fit >= FitPolicy.min_fit for s in scores]))
-    results["requests"] = len(requests)
-    results["coverage"] = sum(
+    results["observed_only_coverage"] = sum(
         max(s.fit for _, s in group) >= FitPolicy.min_fit for group in requests.values()
     ) / max(1, len(requests))
-    wins = []
-    for group in requests.values():
-        if len(group) < 2 or not all(row.fitting and row.ratings for row, _ in group):
-            continue
-        outcomes = [
-            sum(label == "fits" for label in row.ratings.values()) / len(row.ratings)
-            for row, _ in group
-        ]
-        if max(outcomes) == min(outcomes):
-            continue
-        chosen = max(range(len(group)), key=lambda i: group[i][1].fit)
-        wins.append(outcomes[chosen] == max(outcomes))
-    results["adjacent_ranking"] = {
-        "pairs": len(wins),
-        "accuracy": sum(wins) / len(wins) if wins else None,
-    }
+    results["observed_groups"] = len(requests)
+    complete = {}
+    for row in eligible:
+        if row.request and row.candidates and all(len(f.delta) == 4 for f in row.candidates):
+            complete[row.request] = row.candidates
+    results.update(full_coverage(bundle, complete))
+    results["adjacent_ranking"] = paired_ranking(requests.values())
     results["unknown_bounds"] = [
         sum(x.size_returns + unknown * x.unknown for x in eligible)
         / sum(x.delivered for x in eligible)
@@ -268,6 +362,18 @@ def train(rows: list[Example], cuts: tuple, holdout: set[str], out: Path, source
         and results["requests"] >= 200
         and source == "partner"
     )
+    results["qualified_brands"] = [
+        brand
+        for brand, coverage in results["brand_coverage"].items()
+        if results["screen_gate"]
+        and coverage["requests"] >= 200
+        and coverage["coverage"] >= 0.6
+        and (segment := results["segments"].get("brand/" + brand))
+        and segment["n"] >= 200
+        and segment["ece"] <= 0.05
+        and segment["log_loss"] <= 0.95 * segment["baseline_log_loss"]
+    ]
+    results["cpu_seconds"] = process_time() - cpu
     results["seconds"] = perf_counter() - start
     results["version"] = version
     results["source"] = source
@@ -284,7 +390,7 @@ def main():
     parser.add_argument("--count", type=int, default=6000)
     args = parser.parse_args()
     if args.input:
-        if not args.cuts or not args.holdout:
+        if not args.cuts or not args.holdout or any(x.tzinfo is None for x in args.cuts):
             parser.error("provide cuts and held brands")
         result = train(read(args.input), tuple(args.cuts), set(args.holdout), args.out, "partner")
     else:

@@ -42,9 +42,19 @@ class Event(Input):
         Field(default_factory=dict)
     )
     corrects: Identifier | None = None
+    new_customer: bool | None = None
+    new_collection: bool | None = None
+    voluntary_pair: bool = False
 
     @model_validator(mode="after")
     def shape(self) -> Self:
+        if (
+            any(x is not None for x in (self.new_customer, self.new_collection))
+            and self.kind != "purchase"
+        ):
+            raise ValueError("cohort")
+        if self.voluntary_pair and self.kind != "feedback":
+            raise ValueError("pair")
         if bool(self.ratings) != (self.kind == "feedback"):
             raise ValueError("ratings")
         if bool(self.corrects) != (self.kind == "correct"):

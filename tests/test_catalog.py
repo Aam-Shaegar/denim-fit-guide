@@ -89,6 +89,17 @@ def storage_contract(store):
     store.put("sample/incoming/file", sample())
     assert store.get("sample/incoming/file") == sample()
     store.delete("sample/incoming/file")
+    from uuid import uuid4
+
+    key = "sample/registry/test-" + uuid4().hex
+    try:
+        store.put_once(key, b"a")
+        store.put_once(key, b"a")
+        with pytest.raises(Conflict):
+            store.put_once(key, b"b")
+        assert store.get(key) == b"a"
+    finally:
+        store.delete(key)
     with pytest.raises((Unavailable, FileNotFoundError)):
         store.get("sample/incoming/file")
 

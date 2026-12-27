@@ -6,7 +6,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-from fit.service.ports import Unavailable
+from fit.service.ports import Conflict, Unavailable
 
 
 class PrivateDirectory:
@@ -26,6 +26,19 @@ class PrivateDirectory:
         with NamedTemporaryFile(dir=target.parent, delete=False) as file:
             file.write(content)
         os.replace(file.name, target)
+
+    def put_once(self, key: str, content: bytes):
+        target = self.path(key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with NamedTemporaryFile(dir=target.parent) as temp:
+            temp.write(content)
+            temp.flush()
+            os.fsync(temp.fileno())
+            try:
+                os.link(temp.name, target)
+            except FileExistsError as e:
+                if target.read_bytes() != content:
+                    raise Conflict("immutable_object") from e
 
     def get(self, key: str) -> bytes:
         return self.path(key).read_bytes()
@@ -54,6 +67,17 @@ class S3:
             self.client.put_object(Bucket=self.bucket, Key=key, Body=content)
         except (BotoCoreError, ClientError) as e:
             raise Unavailable("storage_put") from e
+
+    def put_once(self, key: str, content: bytes):
+        try:
+            self.client.put_object(Bucket=self.bucket, Key=key, Body=content, IfNoneMatch="*")
+        except ClientError as error:
+            if error.response["ResponseMetadata"]["HTTPStatusCode"] != 412:
+                raise Unavailable("storage_put") from error
+            if self.get(key) != content:
+                raise Conflict("immutable_object") from error
+        except BotoCoreError as error:
+            raise Unavailable("storage_put") from error
 
     def get(self, key: str) -> bytes:
         try:

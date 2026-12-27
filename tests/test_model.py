@@ -245,3 +245,69 @@ def test_snapshot_consent_and_correction(api):
     assert later[0].features == earlier[0].features and later[0].size_returns == 1
     api.client.delete("/v1/profile", headers=api.headers).raise_for_status()
     assert not snapshot(api.db.transaction, WORKER, when + timedelta(days=2))
+
+
+def test_complete_candidates_and_paired_and_grouping():
+    from fit.domain.fit import FitScore
+    from ml.train import grid_decision, marked_waist
+
+    row = next(x for x in synthetic(200) if x.fitting)
+    a, b, c = row.candidates
+    scores = [
+        FitScore(v.sku, p, r) for v, p, r in ((a, 0.599, 0.1), (b, 0.601, 0.9), (c, 0.599, 0.1))
+    ]
+    assert grid_decision(row.candidates, scores) == b.sku
+    tied = replace(a, delta={**b.delta, "waist": b.delta["waist"] - 2})
+    assert grid_decision([tied, b], scores[:2]) is None
+    assert marked_waist("W29/L32") == 29 and marked_waist("L32") is None
+    first = replace(
+        row, chain="one", when=CUTS[0] - timedelta(days=10), mature=CUTS[0] - timedelta(days=1)
+    )
+    other = replace(first, chain="two", mature=CUTS[0] + timedelta(days=1))
+    assert split([first, other], *CUTS, set())["excluded"] == [first, other]
+    with pytest.raises(ValueError, match="candidate"):
+        replace(row, candidates=(a, a))
+    with pytest.raises(ValueError, match="request"):
+        split([first, replace(other, when=other.when + timedelta(seconds=1))], *CUTS, set())
+    with pytest.raises(ValueError, match="label type"):
+        replace(row, synthetic_source="false")
+    with pytest.raises(ValueError, match="provenance"):
+        train([row], CUTS, {"Z"}, None, "partner")
+
+
+def test_common_zones_and_voluntary_ranking():
+    from fit.domain.fit import FitScore
+    from ml.train import paired_ranking
+
+    sample = next(x for x in synthetic(200) if x.fitting)
+    a, b = sample.candidates[1:]
+    first = replace(sample, features=a, ratings={"waist": "tight", "hip": "fits"})
+    second = replace(sample, chain="second", features=b, ratings={"waist": "fits"})
+    scores = [FitScore(a.sku, 0.81, 0.4), FitScore(b.sku, 0.8, 0.1)]
+    pair = list(zip([first, second], scores, strict=True))
+    assert paired_ranking([pair]) == {"pairs": 1, "answered": 1, "accuracy": 1.0}
+    for changed in (
+        replace(second, fitting=False),
+        replace(second, ratings={"rise": "fits"}),
+        replace(second, ratings={"waist": "tight"}),
+        replace(second, features=a),
+    ):
+        assert paired_ranking([[pair[0], (changed, scores[1])]])["pairs"] == 0
+    uncertain = [(x, replace(s, fit=0.1)) for x, s in pair]
+    assert paired_ranking([uncertain]) == {"pairs": 1, "answered": 0, "accuracy": None}
+
+
+def test_model_reproducibility_and_coverage(trained, tmp_path):
+    path, report = trained
+    rows = synthetic(1800)
+    data = tmp_path / "frozen.jsonl"
+    data.write_bytes(dumps(rows))
+    replay = train(read(data), CUTS, {"Z"}, tmp_path / "replay", "synthetic")
+    assert report["version"] == replay["version"]
+    assert report["fit"] == replay["fit"] and report["risk"] == replay["risk"]
+    assert not replay["qualified_brands"] and not replay["screen_gate"]
+    assert 0 < report["observed_only_coverage"] < report["coverage"] <= 1
+    assert report["answered"] <= report["requests"] and report["segments"]["rare"]["n"] > 0
+    assert report["brand_coverage"]["Z"]["requests"] > 0
+    sample = [r.features for r in rows[:8]]
+    assert Bundle(path).score(sample) == Bundle(tmp_path / "replay").score(sample)
