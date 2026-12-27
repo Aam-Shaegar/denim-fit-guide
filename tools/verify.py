@@ -72,6 +72,7 @@ def main():
     subprocess.run([sys.executable, "-m", "ruff", "format", "--check"], check=True)
     subprocess.run(["npm", "run", "check"], check=True)
     if Path(".git").exists():
+        subprocess.run([sys.executable, "tools/ownership.py", "history"], check=True)
         for scope in ("history", "index"):
             subprocess.run([sys.executable, "tools/guard.py", scope], check=True)
         subprocess.run([sys.executable, "-m", "tools.contracts"], check=True)

@@ -40,6 +40,8 @@ EXACT = {
     ".dockerignore",
     ".python-version",
     ".githooks/pre-commit",
+    ".githooks/commit-msg",
+    ".githooks/pre-push",
     "Dockerfile",
     "Makefile",
     ".prettierignore",

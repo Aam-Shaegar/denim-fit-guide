@@ -25,6 +25,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26.3.1
+      - if: github.event_name == 'push'
+        run: python tools/ownership.py history
+      - if: github.event_name == 'pull_request'
+        run: python tools/ownership.py history "$HEAD_COMMIT"
+        env:
+          HEAD_COMMIT: ${{ github.event.pull_request.head.sha }}
       - run: npm ci --ignore-scripts && npm run check
       - run: |
           python tools/guard.py history
