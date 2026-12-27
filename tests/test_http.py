@@ -50,6 +50,9 @@ def test_tf06(api, files):
 
 
 def test_origins_limits_and_select(api):
+    challenge = api.client.get("/v1/profile")
+    assert challenge.status_code == 401 and challenge.json() == {"code": "authentication"}
+    assert challenge.headers["WWW-Authenticate"] == "Bearer"
     c, h = api.client, api.headers
     assert (
         c.post(PATH, json=RAW, headers=h | {"Origin": "https://other.example"}).status_code == 403

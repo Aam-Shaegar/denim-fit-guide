@@ -262,10 +262,24 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "Access denied"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "409": {
-            "description": "Incompatible model"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {

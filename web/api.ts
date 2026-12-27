@@ -971,6 +971,14 @@ export interface operations {
           "application/json": components["schemas"]["Readiness"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -1052,6 +1060,14 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Settings"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -1141,6 +1157,14 @@ export interface operations {
           "application/json": components["schemas"]["Settings"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -1224,6 +1248,14 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Health"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -1313,6 +1345,14 @@ export interface operations {
           "application/json": components["schemas"]["Settings"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -1400,6 +1440,14 @@ export interface operations {
           "application/json": components["schemas"]["Settings"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -1485,6 +1533,14 @@ export interface operations {
             | components["schemas"]["MapReport"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -1566,6 +1622,14 @@ export interface operations {
         };
         content: {
           "text/csv": unknown;
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -1659,6 +1723,14 @@ export interface operations {
           "application/json": components["schemas"]["EventReceipt"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -1746,6 +1818,14 @@ export interface operations {
           "application/json": components["schemas"]["Started"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -1828,6 +1908,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
       };
       403: {
         headers: {
@@ -1912,6 +2000,14 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Grid"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -2004,6 +2100,14 @@ export interface operations {
           "application/json": components["schemas"]["Upload"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -2087,6 +2191,14 @@ export interface operations {
           "application/json": components["schemas"]["Profile"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -2168,6 +2280,14 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Deletion"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -2257,6 +2377,14 @@ export interface operations {
           "application/json": components["schemas"]["Profile"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -2342,6 +2470,14 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Saved"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -2433,6 +2569,14 @@ export interface operations {
           "application/json": components["schemas"]["Quality"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -2518,6 +2662,14 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Upload"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -2607,6 +2759,14 @@ export interface operations {
           "application/json": components["schemas"]["Quality"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -2692,6 +2852,14 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TaskNumber"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -2781,6 +2949,14 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Quality"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -2876,6 +3052,14 @@ export interface operations {
             | components["schemas"]["Abstain"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -2966,6 +3150,14 @@ export interface operations {
           "application/json": components["schemas"]["Reconciled"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -3046,6 +3238,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
       };
       403: {
         headers: {
@@ -3135,6 +3335,14 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Session"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -3227,6 +3435,14 @@ export interface operations {
           "application/json": components["schemas"]["Session"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -3310,6 +3526,14 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Availability"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
         };
       };
       403: {
@@ -3402,6 +3626,14 @@ export interface operations {
         };
         content?: never;
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -3487,6 +3719,14 @@ export interface operations {
           "application/json": components["schemas"]["Diagnostic"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -3570,6 +3810,14 @@ export interface operations {
           "application/json": components["schemas"]["Visit"];
         };
       };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
       403: {
         headers: {
           [name: string]: unknown;
@@ -3650,6 +3898,14 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
       };
       403: {
         headers: {

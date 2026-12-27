@@ -79,8 +79,10 @@ def test_model_training_and_server(trained, tmp_path):
     }
     with TestClient(app) as c:
         headers = {"X-Model-Key": key}
-        assert c.post("/score", headers=headers, json=body | {"version": "bad"}).status_code == 409
-        assert c.post("/score", headers={"X-Model-Key": "bad"}, json=body).status_code == 403
+        mismatch = c.post("/score", headers=headers, json=body | {"version": "bad"})
+        assert mismatch.status_code == 409 and mismatch.json() == {"code": "incompatible"}
+        denied = c.post("/score", headers={"X-Model-Key": "bad"}, json=body)
+        assert denied.status_code == 403 and denied.json() == {"code": "model_key"}
         assert (
             c.post("/score", headers=headers, json=body | {"items": body["items"] * 2}).status_code
             == 422

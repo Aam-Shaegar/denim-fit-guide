@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -54,19 +54,19 @@ def application(path: Path, key: str, digest: str) -> FastAPI:
         response_model=Response,
         responses={
             422: {"model": Failure},
-            403: {"description": "Access denied"},
-            409: {"description": "Incompatible model"},
+            403: {"model": Failure},
+            409: {"model": Failure},
         },
     )
     def score(batch: Batch, x_model_key: Annotated[str, Header()]):
         if not hmac.compare_digest(key.encode(), x_model_key.encode()):
-            raise HTTPException(403)
+            return JSONResponse({"code": "model_key"}, 403)
         if (
             batch.schema_id != SCHEMA
             or batch.version != bundle.info["version"]
             or batch.policy != FitPolicy.version
         ):
-            raise HTTPException(409)
+            return JSONResponse({"code": "incompatible"}, 409)
         if len({f.sku for f in batch.items}) != len(batch.items):
             return JSONResponse({"code": "duplicates"}, 422)
         return ready() | {"scores": bundle.score(batch.items)}

@@ -33,7 +33,9 @@ def create_app(
         title="Denim Fit Guide",
         version="1.0.0",
         lifespan=lifespan,
-        responses={code: {"model": Failure} for code in (403, 404, 409, 411, 413, 422, 429, 503)},
+        responses={
+            code: {"model": Failure} for code in (401, 403, 404, 409, 411, 413, 422, 429, 503)
+        },
     )
     bearer = HTTPBearer()
     traffic = Traffic()
@@ -81,6 +83,10 @@ def create_app(
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
         return JSONResponse({"code": "invalid_request"}, 422)
+
+    @app.exception_handler(401)
+    async def unauthorized(request, exc):
+        return JSONResponse({"code": "authentication"}, 401, headers={"WWW-Authenticate": "Bearer"})
 
     errors = {
         Forbidden: 403,
