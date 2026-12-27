@@ -1,5 +1,8 @@
 import logging
-from time import sleep
+import os
+import sys
+from pathlib import Path
+from time import sleep, time
 
 from fit.factory import storage
 from fit.repository.pg import Database
@@ -7,6 +10,15 @@ from fit.service.catalog import CatalogWorker
 from fit.service.monitoring import Monitoring
 from fit.service.ports import Actor
 from fit.settings import database_url, isolated, shop_list
+
+HEARTBEAT = Path("/tmp/denim-worker-live")
+
+
+def healthy(path: Path):
+    try:
+        return 0 <= time() - path.stat().st_mtime < 90
+    except FileNotFoundError:
+        return False
 
 
 def run():
@@ -18,6 +30,7 @@ def run():
             db.verify_role()
         while True:
             busy = False
+            successful = True
             for shop in shops:
                 actor = Actor(shop, "worker", "jobs", "worker")
                 try:
@@ -28,10 +41,15 @@ def run():
                     busy = worker.run(actor) or busy
                     busy = monitoring.clean(actor, store) or busy
                 except Exception as exc:
+                    successful = False
                     logging.error("worker %s %s", shop, type(exc).__name__)
+            if successful and os.getenv("TF_HEARTBEAT") == "1":
+                HEARTBEAT.touch(mode=0o600)
             if not busy:
                 sleep(2)
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["health"]:
+        sys.exit(0 if healthy(HEARTBEAT) else 1)
     run()

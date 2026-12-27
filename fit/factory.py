@@ -26,7 +26,10 @@ def storage():
         return PrivateDirectory(Path(os.environ["TF_DIRECTORY"]))
     if endpoint:
         checked_url(endpoint)
-    return S3(os.environ["TF_BUCKET"], endpoint)
+    inbox = os.getenv("TF_INBOX_KEY_FILE")
+    return S3(
+        os.environ["TF_BUCKET"], endpoint, Path(inbox).read_bytes().strip() if inbox else None
+    )
 
 
 def merchants():

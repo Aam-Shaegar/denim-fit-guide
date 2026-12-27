@@ -5,6 +5,7 @@ from tempfile import NamedTemporaryFile
 import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
+from cryptography.fernet import Fernet, InvalidToken
 
 from fit.service.ports import Conflict, Unavailable
 
@@ -48,7 +49,8 @@ class PrivateDirectory:
 
 
 class S3:
-    def __init__(self, bucket: str, endpoint: str | None = None):
+    def __init__(self, bucket: str, endpoint: str | None = None, inbox_key: bytes | None = None):
+        self.inbox = Fernet(inbox_key) if inbox_key is not None else None
         self.bucket = bucket
         self.client = boto3.client(
             "s3",
@@ -62,15 +64,33 @@ class S3:
             ),
         )
 
+    def _seal(self, key: str, content: bytes):
+        if self.inbox is not None and "/incoming/" in key:
+            return self.inbox.encrypt(key.encode() + b"\0" + content)
+        return content
+
+    def _open(self, key: str, data: bytes):
+        if self.inbox is None or "/incoming/" not in key:
+            return data
+        try:
+            name, marker, content = self.inbox.decrypt(data).partition(b"\0")
+        except InvalidToken as exc:
+            raise Unavailable("storage_integrity") from exc
+        if not marker or name != key.encode():
+            raise Unavailable("storage_integrity")
+        return content
+
     def put(self, key: str, content: bytes):
         try:
-            self.client.put_object(Bucket=self.bucket, Key=key, Body=content)
+            self.client.put_object(Bucket=self.bucket, Key=key, Body=self._seal(key, content))
         except (BotoCoreError, ClientError) as e:
             raise Unavailable("storage_put") from e
 
     def put_once(self, key: str, content: bytes):
         try:
-            self.client.put_object(Bucket=self.bucket, Key=key, Body=content, IfNoneMatch="*")
+            self.client.put_object(
+                Bucket=self.bucket, Key=key, Body=self._seal(key, content), IfNoneMatch="*"
+            )
         except ClientError as error:
             if error.response["ResponseMetadata"]["HTTPStatusCode"] != 412:
                 raise Unavailable("storage_put") from error
@@ -82,7 +102,7 @@ class S3:
     def get(self, key: str) -> bytes:
         try:
             with self.client.get_object(Bucket=self.bucket, Key=key)["Body"] as stream:
-                return stream.read()
+                return self._open(key, stream.read())
         except (BotoCoreError, ClientError) as e:
             raise Unavailable("storage_get") from e
 

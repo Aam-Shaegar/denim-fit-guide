@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { administrator } from "./embed.mjs";
 
-function currentCode(secret) {
+export function currentCode(secret) {
   const res = spawnSync(
     ".venv/bin/python",
     ["-c", "import pyotp, sys; print(pyotp.TOTP(sys.stdin.read()).now())"],
@@ -15,7 +15,7 @@ function currentCode(secret) {
 
 export async function activate(page, link, password) {
   const where = new URL(link);
-  assert.match(where.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.match(where.origin, /^https?:\/\/127\.0\.0\.1:\d+$/);
   try {
     await page.goto(link);
   } catch {
@@ -39,7 +39,9 @@ export async function activate(page, link, password) {
   assert.equal((await activation).status(), 204);
   await page.locator(".account").waitFor();
   assert.ok(
-    !(await page.evaluate(() => document.cookie.includes("denim-local"))),
+    !(await page.evaluate(() =>
+      /(?:denim-local|__Host-denim)=/.test(document.cookie),
+    )),
   );
   assert.ok(
     await page.evaluate(

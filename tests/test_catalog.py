@@ -4,6 +4,7 @@ from dataclasses import replace
 from unittest.mock import patch
 
 import pytest
+from cryptography.fernet import Fernet
 from moto import mock_aws
 
 from fit.adapters.storage import S3
@@ -114,10 +115,39 @@ def test_storage(files):
         storage_contract(store)
 
 
+def test_inbox_encryption(tmp_path, monkeypatch):
+    from fit.factory import storage
+
+    key = tmp_path / "key"
+    key.write_bytes(Fernet.generate_key())
+    monkeypatch.setenv("TF_INBOX_KEY_FILE", str(key))
+    monkeypatch.setenv("TF_BUCKET", "denim-check")
+    monkeypatch.delenv("TF_S3_ENDPOINT", raising=False)
+    with mock_aws():
+        store = storage()
+        store.client.create_bucket(Bucket=store.bucket)
+        storage_contract(store)
+        plain = S3(store.bucket)
+        obj = "sample/incoming/file"
+        store.put_once(obj, sample())
+        store.put_once(obj, sample())
+        raw = plain.get(obj)
+        assert sample() not in raw and store.get(obj) == sample()
+        second = "other/incoming/file"
+        plain.put(second, raw)
+        with pytest.raises(Unavailable, match="integrity"):
+            store.get(second)
+        plain.put(obj, sample())
+        with pytest.raises(Unavailable, match="integrity"):
+            store.get(obj)
+        store.put("sample/registry/model", sample())
+        assert plain.get("sample/registry/model") == sample()
+
+
 def test_real_s3(database):
     if not os.getenv("TF_TEST_S3"):
         pytest.skip("set TF_TEST_S3 for a dedicated S3 bucket")
-    store = S3("denim-check", os.environ["TF_TEST_S3"])
+    store = S3("denim-check", os.environ["TF_TEST_S3"], Fernet.generate_key())
     storage_contract(store)
     ImportCatalog(database.transaction, store).execute(SYSTEM, sample())
     assert CatalogWorker(database.transaction, store).run(WORKER)
