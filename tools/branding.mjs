@@ -24,6 +24,7 @@ export async function checkBranding({
   const publish = async (name) => {
     await button(name).click();
     const modal = page.getByRole("dialog");
+    await modal.waitFor();
     const enable = modal.getByRole("checkbox");
     if (await enable.count()) await enable.check();
     await modal.getByRole("button", { name, exact: true }).click();
@@ -64,7 +65,10 @@ export async function checkBranding({
     });
     await page.getByText("96 × 96 пикселей").waitFor();
     const shop = page.getByLabel("Название магазина");
-    const name = before.live?.name === "Линия" ? "Форма" : "Линия";
+    const name = ["Линия", "Форма", "Ткань"].find(
+      (value) => value !== before.live?.name && value !== before.draft?.name,
+    );
+    assert.ok(name);
     await shop.fill(name);
     await page
       .getByLabel("Заголовок", { exact: true })
@@ -119,13 +123,22 @@ export async function checkBranding({
     await page.setViewportSize({ width: 390, height: 844 });
     const code = page.getByLabel("Готовый код");
     const selector = page.getByLabel(/^ID списка/);
+    await code.waitFor();
+    const copy = button("Скопировать код");
+    await copy.waitFor();
+    const warning = page.getByText(/Для списка и контейнера нужны разные ID/);
     await selector.fill('x" onclick=');
-    assert.equal(await code.count(), 0);
-    await selector.fill("size");
+    await warning.waitFor();
+    await code.waitFor({ state: "detached" });
+    await copy.waitFor({ state: "detached" });
+    await selector.fill("size-options");
+    await warning.waitFor({ state: "detached" });
+    await copy.waitFor();
     const src = await code.inputValue();
     assert.ok(src.includes(before.origin + "/public/embed.js"));
     assert.ok(src.includes('data-style="B-410-blue"'));
-    assert.ok(src.includes('data-select="size"'));
+    assert.ok(src.includes('data-select="size-options"'));
+    assert.ok(!src.includes("onclick="));
     assert.ok(!src.includes("token"));
     assert.equal((await publish("Опубликовать")).live.name, name);
     await accessibility();
@@ -169,7 +182,8 @@ export async function checkBranding({
       await shot("company-connection");
       const style = page.getByLabel("Код карточки из каталога");
       await style.fill("A-205");
-      assert.equal(await result.count(), 0);
+      await result.first().waitFor({ state: "detached" });
+      assert.ok((await code.inputValue()).includes('data-style="A-205"'));
       await probe.click();
       await result.first().waitFor();
       assert.equal(await result.first().textContent(), "Нет сеанса");
@@ -181,7 +195,7 @@ export async function checkBranding({
       await guest.close();
     }
     assert.equal((await publish("Приостановить")).visible, false);
-    assert.equal(await probe.count(), 0);
+    await probe.waitFor({ state: "detached" });
     assert.equal((await publish("Возобновить")).visible, true);
     await probe.click();
     await result.first().waitFor();
