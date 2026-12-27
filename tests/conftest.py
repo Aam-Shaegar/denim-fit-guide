@@ -26,7 +26,7 @@ WORKER = Actor("sample", "background", "jobs", "worker")
 
 
 @pytest.fixture
-def database():
+def schema_dsn():
     base = os.getenv("TF_TEST_DSN")
     if not base:
         pytest.skip("set TF_TEST_DSN to run PostgreSQL tests")
@@ -35,15 +35,20 @@ def database():
     with psycopg.connect(base, autocommit=True) as conn:
         conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
         try:
-            migrate(dsn)
-            migrate(dsn)
-            db = Database(dsn)
-            with db.pool:
-                with db.pool.connection() as c:
-                    c.execute("INSERT INTO shop(shop,next_version) VALUES('sample',17),('alt',17)")
-                yield db
+            yield dsn
         finally:
             conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+
+
+@pytest.fixture
+def database(schema_dsn):
+    migrate(schema_dsn)
+    migrate(schema_dsn)
+    db = Database(schema_dsn)
+    with db.pool:
+        with db.pool.connection() as c:
+            c.execute("INSERT INTO shop(shop,next_version) VALUES('sample',17),('alt',17)")
+        yield db
 
 
 @pytest.fixture
