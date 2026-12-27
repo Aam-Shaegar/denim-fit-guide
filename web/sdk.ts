@@ -20,6 +20,8 @@ export interface Shop {
     waist: number;
     inseam: number;
     hip?: number;
+    rise?: number;
+    stretch?: number;
     cut: NonNullable<Query["reference"]["cut"]>;
   }[];
   style: string;
@@ -28,6 +30,7 @@ export interface Shop {
   onSelectSku: (sku: string, decision: string) => void;
   onSubscribe: (sku: string) => Promise<void>;
   onManual: () => void;
+  manualSelection?: EventTarget;
   onMeasure?: (zone: string) => void;
 }
 export class ApiError extends Error {

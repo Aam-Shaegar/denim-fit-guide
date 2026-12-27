@@ -76,6 +76,39 @@ try {
     engine.name(),
     "390px, +0.5 / -1.5, no confidence, keyboard and axe",
   );
+  let releaseStock;
+  const pendingStock = new Promise((resolve) => (releaseStock = resolve));
+  const stockPath = "**/v1/stock/B410-30-32";
+  await page.route(stockPath, async (route) => {
+    const response = await route.fetch();
+    await pendingStock;
+    await route.fulfill({ response });
+  });
+  const reading = page.waitForRequest("**/v1/stock/B410-30-32");
+  await button("Выбрать W30/L32").click();
+  await reading;
+  await button("W29/L32").click();
+  const done = page.waitForResponse(stockPath);
+  releaseStock();
+  await done;
+  await page.unrouteAll({ behavior: "wait" });
+  await page.waitForFunction(
+    () =>
+      !document.querySelector("#fit").shadowRoot.querySelector(".pair button")
+        .disabled,
+  );
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  assert.equal(await button("W29/L32").getAttribute("aria-pressed"), "true");
+  assert.equal(await button("W30/L32").getAttribute("aria-pressed"), "false");
+  await page.goto(origin);
+  await run();
+  await text("Ближе W30/L32").waitFor();
+  console.log("Late stock response preserves the manual W29 selection");
   await page.locator("#scenes summary").click();
   await button("Обнулить W30").click();
   await text("Остаток W30 теперь равен нулю.").waitFor();
@@ -98,7 +131,63 @@ try {
   console.log("TF-04 both choices within tolerance");
   await reset();
   await page.goto(origin);
+  const recommendationPath = "**/v1/recommendations";
+  const replies = [];
+  await page.route(recommendationPath, async (route) => {
+    const response = await route.fetch();
+    assert.ok(response.ok());
+    replies.push({
+      key: route.request().headers()["idempotency-key"],
+      decision: (await response.json()).decision_id,
+    });
+    if (replies.length === 1) await route.abort("failed");
+    else await route.fulfill({ response });
+  });
+  await run();
+  await page.getByRole("alert").waitFor();
+  await shot("lost");
+  await button("Сравнить размеры").click();
+  await text("Ближе W30/L32").waitFor();
+  assert.equal(replies.length, 2);
+  assert.ok(replies[0].key && replies[0].decision);
+  assert.deepEqual(replies[0], replies[1]);
+  await page.unrouteAll({ behavior: "wait" });
+  await button("Изменить мерки").click();
+  const slow = Promise.withResolvers();
+  const recorded = Promise.withResolvers();
+  const keys = [];
+  await page.route(recommendationPath, async (route) => {
+    keys.push(route.request().headers()["idempotency-key"]);
+    const response = await route.fetch();
+    if (keys.length === 1) {
+      recorded.resolve();
+      await slow.promise;
+    }
+    await route.fulfill({ response });
+  });
+  await button("Сравнить размеры").click();
+  await recorded.promise;
+  await page.getByLabel("Пояс, сантиметры").fill("37,5");
+  await button("Сравнить размеры").click();
+  await text("Ближе W29/L32").waitFor();
+  slow.resolve();
+  await page.unrouteAll({ behavior: "wait" });
+  assert.equal(new Set([replies[0].key, ...keys]).size, 3);
+  assert.equal(await text("Ближе W29/L32").count(), 1);
+  console.log(
+    "TF-06 lost reply replayed, fresh keys and late comparison ignored after edit",
+  );
+  await button("Изменить мерки").click();
   await page.getByLabel("Эталон").selectOption("A205-29-32");
+  assert.equal(
+    await page.getByLabel("Высота посадки, сантиметры").inputValue(),
+    "27",
+  );
+  await page.getByLabel("Высота посадки, сантиметры").focus();
+  await button("Как измерить").click();
+  await shot("rise");
+  await accessibility();
+  await button("Как измерить").click();
   await page.getByLabel("Крой вашей пары").selectOption("wide");
   await page.getByLabel("Бёдра, сантиметры").fill("");
   await button("Сравнить размеры").click();
@@ -116,6 +205,15 @@ try {
   await page.getByLabel("Пояс, сантиметры").fill("кг");
   await button("Сравнить размеры").click();
   await page.getByRole("alert").waitFor();
+  assert.equal(
+    await page.getByLabel("Пояс, сантиметры").getAttribute("aria-invalid"),
+    "true",
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
   await shot("large");
   await page.route("**/widget.js", (route) => route.abort());
   await page.route("**/v1/**", (route) => route.abort());
@@ -137,9 +235,13 @@ try {
   await page.getByLabel("Название").fill("Джинсы А");
   await page.getByLabel("Пояс, см", { exact: true }).fill("39");
   await page.getByLabel("Шов, см", { exact: true }).fill("81");
+  await page.locator("input[name=rise]").fill("27");
+  await page.locator("input[name=stretch]").fill("0");
   await button("Сохранить эталон").click();
   await text("Джинсы А").waitFor();
   await button("Исправить").click();
+  assert.equal(await page.locator("input[name=rise]").inputValue(), "27");
+  assert.equal(await page.locator("input[name=stretch]").inputValue(), "0");
   await page.getByLabel("Название").fill("Избранные");
   await button("Сохранить эталон").click();
   await text("Избранные").waitFor();
@@ -148,7 +250,16 @@ try {
   await page.goto(origin);
   await page.getByLabel("Эталон").selectOption({ label: "Избранные" });
   assert.equal(await page.getByLabel("Пояс, сантиметры").inputValue(), "39");
+  assert.equal(
+    await page.getByLabel("Растяжимость ткани, проценты").inputValue(),
+    "0",
+  );
   await button("Сравнить размеры").click();
+  await text("Посадка +0,5 см").waitFor();
+  assert.match(
+    await page.locator(".details").innerText(),
+    /Ткань тянется сильнее/,
+  );
   const decision = (await page.locator(".details").innerText()).match(
     /d_[a-f0-9]+/,
   )[0];

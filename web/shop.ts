@@ -1,6 +1,8 @@
 import type { components } from "./api.js";
-type Models = components["schemas"];
 import type { Shop, Session } from "./sdk";
+
+type Models = components["schemas"];
+const manualSelection = new EventTarget();
 
 function byId<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
@@ -108,6 +110,7 @@ function save() {
 }
 function choose(sku: string, decision?: string) {
   if (!Object.hasOwn(names, sku)) throw new Error("sku");
+  if (!decision) manualSelection.dispatchEvent(new Event("change"));
   selected = { sku, decision, visit };
   for (const btn of sizes)
     btn.setAttribute("aria-pressed", String(btn.dataset.sku === sku));
@@ -118,6 +121,7 @@ function highlight(zone: string) {
     waist: ["Пояс", "Измеряйте ширину застёгнутого пояса без натяжения."],
     inseam: ["Шов", "От пересечения швов до нижнего края штанины."],
     hip: ["Бёдра", "Поперёк изделия на 20 см ниже верхней линии пояса."],
+    rise: ["Посадка", "Спереди от пересечения швов до верхнего края пояса."],
   };
   byId("poster").dataset.zone = zone;
   byId("measure-tip").textContent = text[zone][1];
@@ -149,11 +153,14 @@ byId("add").onclick = async () => {
     return;
   }
   const item = selected;
+  const add = byId<HTMLButtonElement>("add");
+  add.disabled = true;
   try {
     const { available } = await merchant<{ available: boolean }>(
       "buy/" + item.sku,
       "POST",
     );
+    if (selected !== item) return;
     if (!available) {
       announce(names[item.sku] + " закончился. Выберите другой размер.");
       return;
@@ -163,6 +170,8 @@ byId("add").onclick = async () => {
     announce(names[item.sku] + " в корзине.");
   } catch {
     announce("Магазин не смог проверить наличие. Попробуйте ещё раз.");
+  } finally {
+    add.disabled = false;
   }
 };
 const host = byId("fit");
@@ -229,6 +238,8 @@ async function start() {
         waist: r.garment.waist.mm / 10,
         inseam: r.garment.inseam.mm / 10,
         hip: r.garment.hip ? r.garment.hip.mm / 10 : undefined,
+        rise: r.garment.rise ? r.garment.rise.mm / 10 : undefined,
+        stretch: r.garment.stretch ?? undefined,
         cut: r.garment.cut ?? "straight",
       });
   } catch {
@@ -243,6 +254,8 @@ async function start() {
         waist: pair.waist_mm / 10,
         inseam: pair.inseam_mm / 10,
         hip: pair.hip_mm ? pair.hip_mm / 10 : undefined,
+        rise: pair.rise_mm ? pair.rise_mm / 10 : undefined,
+        stretch: pair.stretch ?? undefined,
         cut: pair.cut,
       });
   } catch {
@@ -253,6 +266,7 @@ async function start() {
     style: "B-410-blue",
     session,
     client,
+    manualSelection,
     references: refs,
     onSelectSku: choose,
     onManual: () => sizes[0].focus(),

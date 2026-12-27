@@ -94,6 +94,8 @@ function Items({ client, run, data }: { data: Profile } & Panel) {
         waist_flat_cm: Number(values.get("waist")),
         inseam_cm: Number(values.get("inseam")),
         hip_flat_cm: values.get("hip") ? Number(values.get("hip")) : null,
+        rise_cm: values.get("rise") ? Number(values.get("rise")) : null,
+        stretch: values.get("stretch") ? Number(values.get("stretch")) : null,
         cut: values.get("cut"),
       },
     };
@@ -223,22 +225,34 @@ function Items({ client, run, data }: { data: Profile } & Panel) {
                   ))}
                 </select>
               </label>
-              {(["waist", "inseam", "hip"] as const).map((z) => (
+              {(["waist", "inseam", "hip", "rise"] as const).map((z) => (
                 <label key={z}>
-                  {labels[z]}, см {z === "hip" ? "(необязательно)" : ""}
+                  {labels[z]}, см{" "}
+                  {z === "hip" || z === "rise" ? "(необязательно)" : ""}
                   <input
                     name={z}
                     type="number"
                     step=".1"
                     min="0.1"
                     max="200"
-                    required={z !== "hip"}
+                    required={z === "waist" || z === "inseam"}
                     defaultValue={
                       edit?.[`${z}_mm`] ? Number(edit[`${z}_mm`]) / 10 : ""
                     }
                   />
                 </label>
               ))}
+              <label>
+                Растяжимость по паспорту ткани, % (если известна)
+                <input
+                  name="stretch"
+                  type="number"
+                  step="1"
+                  min="0"
+                  max="100"
+                  defaultValue={edit?.stretch ?? ""}
+                />
+              </label>
               <button className="solid">Сохранить эталон</button>
               {edit && (
                 <button type="button" onClick={() => setEdit(undefined)}>

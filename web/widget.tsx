@@ -14,15 +14,21 @@ import {
 import type { Shop, Result, Pair, Query } from "./sdk.js";
 import css from "./widget.css";
 
-const zones = ["waist", "inseam", "hip"] as const;
+const zones = ["waist", "inseam", "hip", "rise"] as const;
 type Zone = (typeof zones)[number];
-const captions = { waist: "Пояс", inseam: "Внутренний шов", hip: "Бёдра" };
+const captions = {
+  waist: "Пояс",
+  inseam: "Внутренний шов",
+  hip: "Бёдра",
+  rise: "Высота посадки",
+};
 const guide = {
   waist:
     "Застегните джинсы. Разложите их без натяжения. Измерьте верхний край пояса от края до края.",
   inseam:
     "Измерьте одну штанину по внутреннему шву от пересечения швов до нижнего края.",
   hip: "Отступите 20 см вниз от пояса. Измерьте ширину поперёк обеих штанин.",
+  rise: "Измерьте спереди расстояние от пересечения швов до верхнего края пояса.",
 };
 const number = (n: number) =>
   n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
@@ -36,7 +42,9 @@ function Guide({ zone, focus }: { zone: Zone; focus: (z: Zone) => void }) {
       ? "M28 11H83"
       : zone === "hip"
         ? "M22 39H89"
-        : "M56 59L67 153";
+        : zone === "rise"
+          ? "M55 14V60"
+          : "M56 59L67 153";
   return (
     <section className="steps">
       <svg viewBox="0 0 110 166" aria-label={captions[zone]} role="img">
@@ -55,13 +63,13 @@ function Guide({ zone, focus }: { zone: Zone; focus: (z: Zone) => void }) {
       </svg>
       <div>
         <b>
-          {zones.indexOf(zone) + 1} / 3 · {captions[zone]}
+          {zones.indexOf(zone) + 1} / {zones.length} · {captions[zone]}
         </b>
         <p>{guide[zone]}</p>
         <button
           type="button"
           className="text"
-          onClick={() => focus(zones[(zones.indexOf(zone) + 1) % 3])}
+          onClick={() => focus(zones[(zones.indexOf(zone) + 1) % zones.length])}
         >
           Следующая мерка <ChevronRight size={16} />
         </button>
@@ -103,7 +111,15 @@ function Widget({ shop }: { shop: Shop }) {
   const [zone, setZone] = useState<Zone>("waist");
   const [showGuide, setShowGuide] = useState(false);
   const [inch, setInch] = useState(false);
-  const [values, setValues] = useState({ waist: "", inseam: "", hip: "" });
+  const [values, setValues] = useState({
+    waist: "",
+    inseam: "",
+    hip: "",
+    rise: "",
+  });
+  const [stretch, setStretch] = useState("");
+  const [invalid, setInvalid] = useState<Zone>();
+  const fields = useRef<Partial<Record<Zone, HTMLInputElement>>>({});
   const [cut, setCut] =
     useState<NonNullable<Query["reference"]["cut"]>>("straight");
   const [preference, setPreference] = useState<Query["preference"]>("same");
@@ -122,7 +138,18 @@ function Widget({ shop }: { shop: Shop }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const factor = inch ? 2.54 : 1;
   const unit = inch ? "дюймы" : "см";
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    function manual() {
+      request.current?.abort();
+      setSelected("");
+      setBusy(false);
+    }
+    shop.manualSelection?.addEventListener("change", manual);
+    return () => {
+      request.current?.abort();
+      shop.manualSelection?.removeEventListener("change", manual);
+    };
+  }, [shop.manualSelection]);
   function focus(z: Zone) {
     setZone(z);
     shop.onMeasure?.(z);
@@ -130,6 +157,7 @@ function Widget({ shop }: { shop: Shop }) {
   function edit() {
     request.current?.abort();
     key.current = fresh();
+    setInvalid(undefined);
     setResult(undefined);
     setError("");
     setBusy(false);
@@ -151,12 +179,20 @@ function Widget({ shop }: { shop: Shop }) {
     edit();
     setReference(id);
     const item = shop.references?.find((x) => x.id === id);
-    if (!item) return;
+    setRequired(false);
+    if (!item) {
+      setValues({ waist: "", inseam: "", hip: "", rise: "" });
+      setStretch("");
+      setCut("straight");
+      return;
+    }
     setValues({
       waist: number(item.waist / factor),
       inseam: number(item.inseam / factor),
       hip: item.hip ? number(item.hip / factor) : "",
+      rise: item.rise ? number(item.rise / factor) : "",
     });
+    setStretch(item.stretch == null ? "" : String(item.stretch));
     setCut(item.cut);
     setExtra(true);
   }
@@ -164,6 +200,7 @@ function Widget({ shop }: { shop: Shop }) {
     const read = (z: Zone) => Math.round(parse(values[z]) * factor * 10) / 10;
     for (const z of zones) {
       if (z === "hip" && (!values.hip || skip)) continue;
+      if (z === "rise" && !values.rise) continue;
       if (
         !/^\d{1,3}([.,]\d{1,2})?$/.test(values[z].trim()) ||
         read(z) <= 0 ||
@@ -177,6 +214,9 @@ function Widget({ shop }: { shop: Shop }) {
             unit +
             ".",
         );
+        setInvalid(z);
+        if (z === "hip" || z === "rise") setExtra(true);
+        requestAnimationFrame(() => fields.current[z]?.focus());
         focus(z);
         return;
       }
@@ -201,6 +241,8 @@ function Widget({ shop }: { shop: Shop }) {
             waist_flat_cm: read("waist"),
             inseam_cm: read("inseam"),
             cut,
+            ...(values.rise ? { rise_cm: read("rise") } : {}),
+            ...(stretch !== "" ? { stretch: Number(stretch) } : {}),
             ...(values.hip && !skip ? { hip_flat_cm: read("hip") } : {}),
           },
         },
@@ -212,9 +254,15 @@ function Widget({ shop }: { shop: Shop }) {
         setRequired(true);
         setExtra(true);
         focus("hip");
-        setError("Уточните ширину по бёдрам или продолжите по двум меркам.");
+        setInvalid("hip");
+        requestAnimationFrame(() => fields.current.hip?.focus());
+        setError(
+          "Уточните ширину по бёдрам или продолжите по имеющимся меркам.",
+        );
         return;
       }
+      setRequired(false);
+      setInvalid(undefined);
       setResult(data);
       requestAnimationFrame(() => heading.current?.focus());
     } catch {
@@ -227,6 +275,7 @@ function Widget({ shop }: { shop: Shop }) {
     }
   }
   async function pick(item: Pair, decision: string) {
+    request.current?.abort();
     const control = new AbortController();
     request.current = control;
     setBusy(true);
@@ -248,14 +297,19 @@ function Widget({ shop }: { shop: Shop }) {
     }
   }
   async function subscribe() {
+    request.current?.abort();
+    const control = new AbortController();
+    request.current = control;
     setBusy(true);
+    setError("");
     try {
       await shop.onSubscribe(sold);
-      setSubscribed(true);
+      if (!control.signal.aborted) setSubscribed(true);
     } catch {
-      setError("Подписка не сохранена. Повторите попытку.");
+      if (!control.signal.aborted)
+        setError("Подписка не сохранена. Повторите попытку.");
     } finally {
-      setBusy(false);
+      if (!control.signal.aborted) setBusy(false);
     }
   }
   function submit(e: FormEvent) {
@@ -268,19 +322,24 @@ function Widget({ shop }: { shop: Shop }) {
         {captions[z]}
         <span>
           <input
+            ref={(el) => {
+              if (el) fields.current[z] = el;
+              else delete fields.current[z];
+            }}
+            aria-invalid={invalid === z}
+            aria-describedby={invalid === z && error ? "fit-error" : undefined}
             aria-label={captions[z] + ", " + (inch ? "дюймы" : "сантиметры")}
             inputMode="decimal"
             maxLength={6}
             placeholder={
               inch
-                ? z === "waist"
-                  ? "15,35"
-                  : "31,89"
-                : z === "waist"
-                  ? "39"
-                  : z === "inseam"
-                    ? "81"
-                    : "49"
+                ? {
+                    waist: "15,35",
+                    inseam: "31,89",
+                    hip: "19,29",
+                    rise: "10,63",
+                  }[z]
+                : { waist: "39", inseam: "81", hip: "49", rise: "27" }[z]
             }
             value={values[z]}
             onFocus={() => focus(z)}
@@ -368,6 +427,8 @@ function Widget({ shop }: { shop: Shop }) {
                   value={cut}
                   onChange={(e) => {
                     edit();
+                    setRequired(false);
+                    setReference("");
                     setCut(e.target.value as typeof cut);
                   }}
                 >
@@ -392,6 +453,26 @@ function Widget({ shop }: { shop: Shop }) {
                 </select>
               </label>
               {input("hip")}
+              {input("rise")}
+              <label className="field">
+                Растяжимость по паспорту ткани, если известна
+                <span>
+                  <input
+                    aria-label="Растяжимость ткани, проценты"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={stretch}
+                    onChange={(e) => {
+                      edit();
+                      setReference("");
+                      setStretch(e.target.value);
+                    }}
+                  />
+                  <small>%</small>
+                </span>
+              </label>
             </div>
           )}
           <button type="submit" className="primary" disabled={busy}>
@@ -470,13 +551,24 @@ function Widget({ shop }: { shop: Shop }) {
               {result.unknown.includes("rise_fit")
                 ? "Высота посадки не оценена. "
                 : ""}
+              {stretch === "" || first.stretch == null
+                ? "Растяжимость не оценена. "
+                : first.stretch === Number(stretch)
+                  ? "Растяжимость совпадает. "
+                  : first.stretch > Number(stretch)
+                    ? "Ткань тянется сильнее. "
+                    : "Ткань тянется слабее. "}
               {result.method === "measurements" ? "Сравнение по меркам. " : ""}№{" "}
               {result.decision_id}
             </p>
           )}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" id="fit-error">
+          {error}
+        </p>
+      )}
       {(error || result) && (
         <button type="button" className="text manual" onClick={shop.onManual}>
           К размерной сетке магазина <ChevronRight size={16} />

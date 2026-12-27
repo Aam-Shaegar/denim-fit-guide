@@ -262,16 +262,27 @@ nav {
   width: 5.5%;
   height: 56%;
 }
+[data-zone="rise"] .dimension {
+  left: 50%;
+  top: 9.5%;
+  width: 0;
+  height: 19%;
+}
+[data-zone="rise"] .dimension i,
 [data-zone="inseam"] .dimension i {
   width: 2px;
   height: 100%;
+}
+[data-zone="inseam"] .dimension i {
   transform: rotate(-5deg);
   transform-origin: top;
 }
+[data-zone="rise"] .dimension i:after,
 [data-zone="inseam"] .dimension i:after {
   top: auto;
   bottom: -6px;
 }
+[data-zone="rise"] .dimension b,
 [data-zone="inseam"] .dimension b {
   top: 48%;
   left: 0;
@@ -565,6 +576,12 @@ td {
     left: 33%;
     top: 30%;
     height: 61%;
+    width: 0;
+  }
+  .poster[data-zone="rise"] .dimension {
+    left: 33%;
+    top: 10%;
+    height: 20%;
     width: 0;
   }
   .dimension i:before,
