@@ -11,7 +11,7 @@ import {
   MoveVertical,
   ArrowRight,
 } from "lucide-react";
-import type { Shop, Result, Pair, Query } from "./sdk";
+import type { Shop, Result, Pair, Query } from "./sdk.js";
 import css from "./widget.css";
 
 const zones = ["waist", "inseam", "hip"] as const;

@@ -10,7 +10,7 @@ class PgSessions:
     def create(self, session: Actor, origin: str, digest: str):
         result = self.db.execute(
             """INSERT INTO access_session(shop,session_id,origin,owner_id,role,token_hash)
-            SELECT shop,%s,origin,%s,%s,%s FROM storefront WHERE shop=%s AND origin=%s""",
+            SELECT shop,%s,origin,%s,%s,%s FROM storefront JOIN shop USING(shop) WHERE shop=%s AND origin=%s AND NOT suspended""",
             (session.session, session.owner, session.role, digest, self.shop, origin),
         )
         if not result.rowcount:

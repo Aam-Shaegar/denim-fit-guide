@@ -29,6 +29,14 @@ class Credentials:
             len(self.integration_key) < 32
             or len(self.event_key) < 32
             or self.event_key == self.integration_key
+            or bool(self.model_key) != bool(self.model_url)
+            or (
+                self.model_key
+                and (
+                    len(self.model_key) < 32
+                    or self.model_key in (self.integration_key, self.event_key)
+                )
+            )
         ):
             raise ValueError("distinct server credentials required")
 

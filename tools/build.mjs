@@ -1,5 +1,11 @@
 import { build } from "esbuild";
-import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  copyFile,
+  readFile,
+  writeFile,
+  readdir,
+} from "node:fs/promises";
 
 await mkdir("dist", { recursive: true });
 const options = {
@@ -46,3 +52,60 @@ for (const pkg of [
   );
 }
 await writeFile("dist/THIRD_PARTY.txt", notices.join("\n\n"));
+const pkg = JSON.parse(await readFile("package.json", "utf8"));
+const client = "dist/client";
+await mkdir(client, { recursive: true });
+const entries = ["sdk", "widget", "portal"];
+const fonts =
+  (await readFile("dist/shop.css", "utf8")).match(/[A-Za-z0-9._-]+\.woff2/g) ??
+  [];
+const releases = [
+  "THIRD_PARTY.txt",
+  "widget.js.LEGAL.txt",
+  "portal.js.LEGAL.txt",
+  "shop.css",
+  "portal.css",
+  ...entries.map((name) => name + ".js"),
+  ...new Set(fonts),
+];
+for (const file of releases)
+  await copyFile("dist/" + file, client + "/" + file);
+for (const name of ["api", ...entries])
+  await copyFile("dist/types/" + name + ".d.ts", client + "/" + name + ".d.ts");
+for (const file of await readdir(client)) {
+  if (
+    ![
+      ...releases,
+      "package.json",
+      "api.d.ts",
+      ...entries.map((k) => k + ".d.ts"),
+    ].includes(file)
+  )
+    throw new Error("Unexpected production file: " + file);
+}
+const ports = Object.fromEntries(
+  entries.map((name) => [
+    name === "sdk" ? "." : "./" + name,
+    { types: "./" + name + ".d.ts", import: "./" + name + ".js" },
+  ]),
+);
+await writeFile(
+  client + "/package.json",
+  JSON.stringify(
+    {
+      name: pkg.name + "-client",
+      private: true,
+      license: "UNLICENSED",
+      version: pkg.version,
+      type: "module",
+      types: "./sdk.d.ts",
+      exports: {
+        ...ports,
+        "./shop.css": "./shop.css",
+        "./portal.css": "./portal.css",
+      },
+    },
+    null,
+    2,
+  ) + "\n",
+);

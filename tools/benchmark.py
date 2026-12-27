@@ -308,7 +308,11 @@ def main():
     parser.add_argument("--previous", type=Path, required=True)
     parser.add_argument("--peak", type=int, default=20, choices=range(5, 101), metavar="5..100")
     args = parser.parse_args()
-    if os.getenv("TF_BUCKET") or os.getenv("TF_ENV", "test") not in {"test", "development"}:
+    if (
+        os.getenv("TF_BUCKET")
+        or os.getenv("DATABASE_URL_FILE")
+        or os.getenv("TF_ENV", "test") not in {"test", "development"}
+    ):
         raise RuntimeError("requires isolated test environment")
     with tempfile.TemporaryDirectory(prefix="denim-test-", dir="/tmp") as name:
         state = Path(name)

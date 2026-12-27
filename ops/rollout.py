@@ -9,6 +9,7 @@ from psycopg.rows import dict_row
 
 from fit.domain.features import SCHEMA
 from fit.domain.fit import FitPolicy
+from fit.settings import database_url
 
 
 def activate(dsn: str, shop: str, mode: str, brands: list[str], path: Path | None, stage: str):
@@ -92,7 +93,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     print(
         activate(
-            os.environ["DATABASE_URL"],
+            database_url(),
             args.shop,
             args.mode,
             args.brands,

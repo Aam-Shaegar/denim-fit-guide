@@ -3,9 +3,10 @@ import json
 from datetime import date
 from pathlib import Path
 
-from fit.factory import config
+from fit.repository.pg import Database
 from fit.service.monitoring import month
 from fit.service.ports import Actor
+from fit.settings import database_url, shop_list
 
 
 def quote(visits: int, bands: list[list[int]]) -> int:
@@ -30,7 +31,7 @@ def main():
     parser.add_argument("--month", required=True, type=date.fromisoformat)
     parser.add_argument("--terms", required=True, type=Path)
     args = parser.parse_args()
-    db, shops, _ = config()
+    db, shops = Database(database_url()), shop_list()
     if args.shop not in shops or args.month.year >= 9999:
         parser.error("check account and month")
     start, end = month(args.month)

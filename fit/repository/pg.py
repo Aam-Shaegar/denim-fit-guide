@@ -82,7 +82,8 @@ class PgCatalogRepository(Scoped):
 
     def lease(self) -> Job | None:
         if self.db.execute(
-            "SELECT 1 FROM experiment WHERE shop=%s AND state='running'", (self.shop,)
+            "SELECT 1 FROM shop WHERE shop=%s AND (suspended OR EXISTS (SELECT 1 FROM experiment WHERE shop=%s AND state='running'))",
+            (self.shop, self.shop),
         ).fetchone():
             return None
         row = self.db.execute(
@@ -107,7 +108,20 @@ class PgCatalogRepository(Scoped):
         ).fetchone()
         if not lease or lease["state"] != "running" or lease["attempts"] != job.attempt:
             raise Conflict("lease")
-        self.db.execute("SELECT shop FROM shop WHERE shop=%s FOR UPDATE", (self.shop,))
+        state = self.db.execute(
+            "SELECT suspended FROM shop WHERE shop=%s FOR UPDATE", (self.shop,)
+        ).fetchone()
+        if (
+            state["suspended"]
+            or self.db.execute(
+                "SELECT 1 FROM experiment WHERE shop=%s AND state='running'", (self.shop,)
+            ).fetchone()
+        ):
+            self.db.execute(
+                "UPDATE job SET state='pending',ready_at=now(),attempts=greatest(0,attempts-1) WHERE shop=%s AND id=%s",
+                (self.shop, job.id),
+            )
+            return
         newer = self.db.execute(
             "SELECT 1 FROM job WHERE shop=%s AND id>%s AND kind='import' AND state='done' AND result LIKE 'c%%'",
             (self.shop, job.id),
@@ -327,6 +341,18 @@ class Database:
                 + " -c timezone=UTC -c statement_timeout=5000 -c idle_in_transaction_session_timeout=10000",
             },
         )
+
+    def verify_role(self):
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """SELECT r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR EXISTS(
+                SELECT 1 FROM pg_class c WHERE c.relnamespace=current_schema()::regnamespace
+                AND c.relkind='r' AND (pg_has_role(c.relowner,'USAGE') OR
+                (c.relname!='migration' AND NOT c.relrowsecurity))) AS unsafe
+                FROM pg_roles r WHERE rolname=current_user"""
+            ).fetchone()
+            if not row or row["unsafe"]:
+                raise RuntimeError("runtime database role or row policy")
 
     @contextmanager
     def transaction(self, actor: Actor):

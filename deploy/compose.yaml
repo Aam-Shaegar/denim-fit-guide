@@ -1,0 +1,108 @@
+name: denim-fit-guide
+x-service: &service
+  read_only: true
+  restart: unless-stopped
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=64m
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+  init: true
+  pids_limit: 256
+x-s3: &s3
+  TF_ENV: ${TF_ENV:-production}
+  TF_BUCKET: ${TF_BUCKET:?bucket}
+  TF_S3_ENDPOINT: ${TF_S3_ENDPOINT:-}
+  AWS_REGION: ${AWS_REGION:-us-east-1}
+  AWS_SHARED_CREDENTIALS_FILE: /run/secrets/storage
+  AWS_EC2_METADATA_DISABLED: "true"
+  DATABASE_URL_FILE: /run/secrets/database
+services:
+  migrate:
+    <<: *service
+    image: ${TF_API_IMAGE:?api_image}
+    restart: "no"
+    environment:
+      TF_ENV: ${TF_ENV:-production}
+      DATABASE_URL_FILE: /run/secrets/database
+    secrets:
+      - source: migration
+        target: database
+      - pg_ca
+    command: [python, -m, ops.migrate]
+    profiles: [maintenance]
+  api:
+    <<: *service
+    image: ${TF_API_IMAGE:?api_image}
+    environment:
+      <<: *s3
+      TF_SHOPS_FILE: /run/secrets/shops
+    ports:
+      - "127.0.0.1:${TF_API_PORT:-8080}:8080"
+    secrets:
+      - source: api_db
+        target: database
+      - source: api_s3
+        target: storage
+      - pg_ca
+      - shops
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://127.0.0.1:8080/ready',timeout=2).close()"]
+      interval: 20s
+      timeout: 4s
+      retries: 3
+  worker:
+    <<: *service
+    image: ${TF_API_IMAGE:?api_image}
+    command: [python, -m, ops.worker]
+    environment:
+      <<: *s3
+      TF_SHOP_LIST: ${TF_SHOP_LIST:?shop_list}
+    secrets:
+      - source: worker_db
+        target: database
+      - source: worker_s3
+        target: storage
+      - pg_ca
+  inference:
+    <<: *service
+    profiles: [model]
+    image: ${TF_INFERENCE_IMAGE:-denim-fit-guide-inference:unconfigured}
+    environment:
+      TF_MODEL_PATH: /bundle
+      TF_MODEL_KEY_FILE: /run/secrets/model
+      TF_MANIFEST_SHA256: ${TF_MANIFEST_SHA256:-}
+      OPENBLAS_NUM_THREADS: "1"
+    secrets:
+      - model
+    volumes:
+      - type: bind
+        source: ${TF_MODEL_BUNDLE:-/unconfigured}
+        target: /bundle
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:${TF_INFERENCE_PORT:-8090}:8090"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://127.0.0.1:8090/ready',timeout=2).close()"]
+      interval: 20s
+      timeout: 4s
+      retries: 3
+secrets:
+  api_db:
+    file: ${TF_SECRETS:?directory}/api-dsn
+  worker_db:
+    file: ${TF_SECRETS}/worker-dsn
+  migration:
+    file: ${TF_SECRETS}/migration-dsn
+  pg_ca:
+    file: ${TF_SECRETS}/pg-ca
+  shops:
+    file: ${TF_SECRETS}/shops
+  model:
+    file: ${TF_SECRETS}/model-key
+  api_s3:
+    file: ${TF_SECRETS}/api-storage
+  worker_s3:
+    file: ${TF_SECRETS}/worker-storage

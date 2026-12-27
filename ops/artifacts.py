@@ -4,8 +4,10 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from fit.factory import config
+from fit.factory import storage
+from fit.repository.pg import Database
 from fit.service.ports import Actor, BlobStore
+from fit.settings import database_url, isolated, shop_list
 from ml.dataset import dumps, snapshot
 
 
@@ -71,13 +73,16 @@ def main():
     parser.add_argument("--version")
     parser.add_argument("--digest")
     args = parser.parse_args()
-    db, shops, store = config()
+    shops, store = shop_list(), storage()
     if args.shop not in shops:
         parser.error("unknown shop")
     if args.action == "snapshot":
         if not args.as_of or not args.as_of.tzinfo:
             parser.error("supply --as-of with timezone")
+        db = Database(database_url())
         with db.pool:
+            if not isolated():
+                db.verify_role()
             print(export_snapshot(db, store, args.shop, args.as_of))
     elif not args.path:
         parser.error("supply --path")

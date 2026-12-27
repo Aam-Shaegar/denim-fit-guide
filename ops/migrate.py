@@ -1,8 +1,9 @@
 import hashlib
-import os
 from pathlib import Path
 
 import psycopg
+
+from fit.settings import database_url
 
 
 def migrate(dsn: str):
@@ -26,4 +27,4 @@ def migrate(dsn: str):
 
 
 if __name__ == "__main__":
-    migrate(os.environ["DATABASE_URL"])
+    migrate(database_url())

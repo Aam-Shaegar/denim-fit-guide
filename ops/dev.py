@@ -25,6 +25,7 @@ def setup(state: Path, origin: str):
     secrets_path = state / "shops.json"
     os.environ.update(
         TF_ENV="development",
+        TF_SHOP_LIST="sample",
         TF_SHOPS_FILE=str(secrets_path),
         TF_DIRECTORY=str(state / "objects"),
         TF_ORIGIN=origin,
@@ -124,8 +125,8 @@ def cluster(state: Path):
 def launch():
     if os.getenv("TF_ENV", "development") != "development":
         raise ValueError("development only")
-    if os.getenv("TF_BUCKET"):
-        raise ValueError("unset TF_BUCKET for the local storefront")
+    if os.getenv("TF_BUCKET") or os.getenv("DATABASE_URL_FILE"):
+        raise ValueError("unset TF_BUCKET and DATABASE_URL_FILE for the local storefront")
     if not Path("dist/index.html").exists():
         raise SystemExit("npm ci && npm run build")
     state = Path(".state/lab").resolve()

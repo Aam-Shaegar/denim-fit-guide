@@ -1,17 +1,21 @@
 import logging
 from time import sleep
 
-from fit.factory import config
+from fit.factory import storage
+from fit.repository.pg import Database
 from fit.service.catalog import CatalogWorker
 from fit.service.monitoring import Monitoring
 from fit.service.ports import Actor
+from fit.settings import database_url, isolated, shop_list
 
 
 def run():
-    db, shops, store = config()
+    db, shops, store = Database(database_url()), shop_list(), storage()
     worker = CatalogWorker(db.transaction, store)
     monitoring = Monitoring(db.transaction)
     with db.pool:
+        if not isolated():
+            db.verify_role()
         while True:
             busy = False
             for shop in shops:

@@ -1,0 +1,46 @@
+services:
+  database:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        install -m 600 -o postgres -g postgres /run/secrets/tls_key /tmp/database-key
+        exec docker-entrypoint.sh postgres -c ssl=on -c ssl_key_file=/tmp/database-key -c ssl_cert_file=/run/secrets/pg_ca
+    secrets: [pg_ca, tls_key, pg_pass]
+    environment:
+      POSTGRES_DB: denim
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_pass
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "denim"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  storage:
+    image: chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+    command: ["mini","-dir=/data"]
+    env_file: ${TF_SECRETS}/s3-env
+    tmpfs: [/data]
+  gateway:
+    image: nginx:1.30.0-alpine@sha256:0272e4604ed93c1792f03695a033a6e8546840f86e0de20a884bb17d2c924883
+    secrets: [pg_ca, tls_key]
+    volumes:
+      - ./validation.conf:/etc/nginx/nginx.conf:ro
+    depends_on: [storage]
+  api:
+    environment:
+      AWS_CA_BUNDLE: /run/secrets/pg_ca
+  worker:
+    environment:
+      AWS_CA_BUNDLE: /run/secrets/pg_ca
+  migrate:
+    secrets: [shops]
+    environment:
+      TF_SHOPS_FILE: /run/secrets/shops
+secrets:
+  tls_key:
+    file: ${TF_SECRETS}/tls-key
+  pg_pass:
+    file: ${TF_SECRETS}/pg-pass

@@ -1,4 +1,4 @@
-import type { components } from "./api";
+import type { components } from "./api.js";
 
 type Models = components["schemas"];
 export type Session = Models["Session"];
