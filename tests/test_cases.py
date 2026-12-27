@@ -22,7 +22,7 @@ class Memory:
         self.reads = 0
 
     @contextmanager
-    def transaction(self, actor):
+    def transaction(self, actor, *, consistent=False):
         self.scope = (actor.shop, actor.session)
         yield SimpleNamespace(analysis=self, decisions=self, catalog=self, stock=self)
 

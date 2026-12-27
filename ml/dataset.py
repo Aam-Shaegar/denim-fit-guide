@@ -75,7 +75,7 @@ def snapshot(
 ) -> list[Example]:
     worker.allow("worker")
     rule = TrainingEligibility()
-    with transactions(worker) as tx:
+    with transactions(worker, consistent=True) as tx:
         if checked:
             tx.events.reconcile_daily()
             if tx.analysis.frozen():

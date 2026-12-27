@@ -81,6 +81,21 @@ def observed(events: list[OrderEvent], as_of: datetime) -> list[OrderEvent]:
     return sorted(basic, key=lambda x: (x.occurred_at, x.received, x.event_id))
 
 
+def cancelled_before_delivery(events: list[OrderEvent]) -> set[str]:
+    cancellations = {}
+    deliveries = {}
+    for event in events:
+        if event.kind not in ("delivery", "cancel"):
+            continue
+        times = deliveries if event.kind == "delivery" else cancellations
+        times[event.line_id] = min(times.get(event.line_id, event.occurred_at), event.occurred_at)
+    return {
+        line
+        for line, at in cancellations.items()
+        if line not in deliveries or at <= deliveries[line]
+    }
+
+
 class OutcomeBuilder:
     def __init__(self, buffer: timedelta = timedelta(days=2)):
         if buffer < timedelta():
@@ -91,7 +106,9 @@ class OutcomeBuilder:
         by_line = defaultdict(list)
         parent = {}
         sizes = defaultdict(set)
-        for e in observed(events, as_of):
+        known = observed(events, as_of)
+        cancelled = cancelled_before_delivery(known)
+        for e in known:
             by_line[e.line_id].append(e)
             if e.exchange_parent_id:
                 parent[e.line_id] = e.exchange_parent_id
@@ -103,11 +120,9 @@ class OutcomeBuilder:
         for line, group in by_line.items():
             own = [e for e in group if e.line_id == line]
             deliveries = [e for e in own if e.kind == "delivery"]
-            if not deliveries:
+            if not deliveries or line in cancelled:
                 continue
             delivery = deliveries[0]
-            if any(e.kind == "cancel" and e.occurred_at <= delivery.occurred_at for e in own):
-                continue
             if len({e.sku for e in own}) != 1:
                 raise ValueError("changed sku")
             ends = max(

@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from fit.domain.experiment import batches, economic_report, group, sample_size
 from fit.domain.fit import FitPolicy
-from fit.domain.outcomes import OutcomeBuilder
+from fit.domain.outcomes import OutcomeBuilder, cancelled_before_delivery
 from fit.service.ports import Actor, Conflict, Transactions
 
 
@@ -67,11 +67,12 @@ class Analytics:
 
     def summary(self, actor: Actor):
         actor.allow("analyst", "admin", "manager")
-        with self.transactions(actor) as tx:
+        with self.transactions(actor, consistent=True) as tx:
             plan = tx.analysis.plan()
             current = tx.events.current()
-            all_events = tx.events.until(datetime.now(UTC))
-            mature = OutcomeBuilder().build_as_of(all_events, datetime.now(UTC))
+            as_of = datetime.now(UTC)
+            all_events = tx.events.until(as_of)
+            mature = OutcomeBuilder().build_as_of(all_events, as_of)
             if actor.role == "manager":
                 return {"current": current, "batches": batches(mature, tx.analysis.lines())}
             if not plan:
@@ -81,6 +82,7 @@ class Analytics:
                 tx.analysis.visitors(plan["code"]),
                 tx.analysis.lines(plan["code"]),
                 mature,
+                cancelled_before_delivery(all_events),
                 current,
             )
             return {"current": current, "experiment": result}

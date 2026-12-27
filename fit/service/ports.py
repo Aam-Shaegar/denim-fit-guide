@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
@@ -126,4 +125,7 @@ class Unit(Protocol):
     events: EventStore
 
 
-type Transactions = Callable[[Actor], AbstractContextManager[Unit]]
+class Transactions(Protocol):
+    def __call__(
+        self, actor: Actor, *, consistent: bool = False
+    ) -> AbstractContextManager[Unit]: ...

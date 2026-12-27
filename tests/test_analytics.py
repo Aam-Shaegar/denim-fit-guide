@@ -1,6 +1,8 @@
 import csv
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+import psycopg
 import pytest
 
 from fit.domain.experiment import group, sample_size, wilson
@@ -209,3 +211,101 @@ def test_resume_local_example(api):
             "SELECT delivered,expected FROM reconciliation WHERE day=current_date-1"
         ).fetchone()
         assert row == {"delivered": 1, "expected": 1}
+
+
+@pytest.mark.parametrize("purchase_last", [False, True])
+def test_exchange_uses_one_assignment_until_last_return_window(api, purchase_last):
+    prepare(api.db)
+    analyst = token(api, "analyst")
+    with api.db.transaction(WORKER) as tx:
+        visitors = tx.analysis.visitors("pilot-example")
+    widget, control = [
+        next(v["visit_id"] for v in visitors if v["arm"] == arm and not v["converted"])
+        for arm in ("widget", "control")
+    ]
+    now = datetime.now(UTC)
+    first = now - timedelta(days=40)
+    next_pair = now - timedelta(days=25)
+    purchase = OrderEvent("buy", "old", "A", "purchase", first, visit_id=widget)
+    delivery = OrderEvent("get", "old", "A", "delivery", first)
+    exchange = OrderEvent(
+        "swap",
+        "new",
+        "B",
+        "exchange",
+        next_pair,
+        exchange_parent_id="old",
+        reason="size",
+        margin_kopecks=-1000,
+    )
+    for event in (
+        [delivery, exchange, purchase] if purchase_last else [purchase, delivery, exchange]
+    ):
+        signed(api, event).raise_for_status()
+    assert signed(api, exchange).json() == {"created": False}
+
+    def report():
+        return api.client.get(URL, headers=analyst).json()["experiment"]
+
+    result = report()
+    assert result["preliminary"] and result["pending"] == 1
+    assert result["arms"]["widget"]["margin"] == 11990
+    assert result["arms"]["control"]["margin"] == 10000
+    assert api.client.get(URL + ".csv", headers=analyst).status_code == 403
+    bad = OrderEvent("again", "new", "B", "delivery", next_pair, visit_id=control)
+    assert signed(api, bad).status_code == 409
+    signed(api, OrderEvent("again", "new", "B", "delivery", next_pair)).raise_for_status()
+    closed = report()
+    assert not closed["preliminary"] and closed["pending"] == 0
+    assert closed["arms"]["widget"]["delivered"] == 42
+    another = OrderEvent(
+        "twice", "last", "C", "exchange", now, exchange_parent_id="new", reason="size"
+    )
+    signed(api, another).raise_for_status()
+    assert report()["pending"] == 1
+    signed(api, OrderEvent("void", "last", "C", "cancel", now)).raise_for_status()
+    assert report()["pending"] == 0
+
+
+def test_cancel_after_delivery_cannot_hide_open_window(api):
+    prepare(api.db)
+    with api.db.transaction(WORKER) as tx:
+        visit = tx.analysis.visitors("pilot-example")[0]["visit_id"]
+    now = datetime.now(UTC)
+    signed(
+        api,
+        OrderEvent("item", "recent", "A", "delivery", now - timedelta(seconds=1), visit_id=visit),
+    ).raise_for_status()
+    signed(api, OrderEvent("cancel", "recent", "A", "cancel", now)).raise_for_status()
+    result = api.client.get(URL, headers=token(api, "analyst")).json()["experiment"]
+    assert result["preliminary"] and result["pending"] == 1
+
+
+def test_upgrade_exchange_assignments(api):
+    prepare(api.db)
+    with api.db.transaction(WORKER) as tx:
+        visitors = tx.analysis.visitors("pilot-example")
+    first, other = (v["visit_id"] for v in visitors[:2])
+    migration = Path("migrations/010_exchange.sql").read_text()
+    with api.db.pool.connection() as conn, conn.transaction(force_rollback=True):
+        conn.execute("DROP INDEX exchange_children")
+        conn.execute(
+            """INSERT INTO order_line(shop,line_id,sku,exchange_parent_id,visit_id) VALUES
+            ('sample','root','s1',NULL,%s),
+            ('sample','next','s2','root',NULL),
+            ('sample','last','s3','next',%s),
+            ('alt','root','s1',NULL,NULL),
+            ('alt','next','s2','root',NULL)""",
+            (first, other),
+        )
+        with pytest.raises(psycopg.errors.RaiseException, match="conflicting"), conn.transaction():
+            conn.execute(migration)
+        assert not conn.execute("SELECT to_regclass('exchange_children') AS idx").fetchone()["idx"]
+        conn.execute("UPDATE order_line SET visit_id=NULL WHERE shop='sample' AND line_id='last'")
+        conn.execute(migration)
+        rows = conn.execute("""SELECT shop,visit_id FROM order_line
+            WHERE line_id IN ('next','last') ORDER BY shop""").fetchall()
+        assert rows == [
+            {"shop": "alt", "visit_id": None},
+            *[{"shop": "sample", "visit_id": first}] * 2,
+        ]

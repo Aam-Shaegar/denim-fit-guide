@@ -102,10 +102,7 @@ class PgAnalysis:
 
     def lines(self, code=None):
         rows = self.db.execute(
-            """SELECT l.line_id,l.visit_id,v.brand,v.style_id,v.batch,
-            EXISTS(SELECT 1 FROM order_event e WHERE e.shop=l.shop AND e.line_id=l.line_id
-                AND e.kind IN ('delivery','purchase','open')) AND NOT EXISTS
-                (SELECT 1 FROM order_event e WHERE e.shop=l.shop AND e.line_id=l.line_id AND e.kind='cancel') AS pending
+            """SELECT l.line_id,l.visit_id,v.brand,v.style_id,v.batch
             FROM order_line l LEFT JOIN assignment a USING(shop,visit_id)
             LEFT JOIN decision d ON l.shop=d.shop AND l.decision_id=d.decision_id
             LEFT JOIN variant v ON v.shop=l.shop AND v.sku=l.sku AND v.version=coalesce(d.catalog_version,l.catalog_version)

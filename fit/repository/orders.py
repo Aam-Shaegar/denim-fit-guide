@@ -12,6 +12,26 @@ class PgEvents:
         self.db = db
         self.shop = actor.shop
 
+    def _link_visit(self, line_id: str):
+        chain = self.db.execute(
+            """WITH RECURSIVE linked AS (
+              SELECT line_id,exchange_parent_id,visit_id FROM order_line WHERE shop=%s AND line_id=%s
+              UNION
+              SELECT l.line_id,l.exchange_parent_id,l.visit_id FROM linked p JOIN order_line l
+              ON l.shop=%s AND (l.line_id=p.exchange_parent_id OR l.exchange_parent_id=p.line_id))
+            SELECT line_id,visit_id FROM linked""",
+            (self.shop, line_id, self.shop),
+        ).fetchall()
+        visits = {row["visit_id"] for row in chain if row["visit_id"]}
+        missing = [row["line_id"] for row in chain if not row["visit_id"]]
+        if len(visits) > 1:
+            raise Conflict("exchange_visit")
+        if visits and missing:
+            self.db.execute(
+                "UPDATE order_line SET visit_id=%s WHERE shop=%s AND line_id=ANY(%s) AND visit_id IS NULL",
+                (visits.pop(), self.shop, missing),
+            )
+
     def record(self, event: OrderEvent) -> bool:
         raw = asdict(event)
         raw.pop("received_at")
@@ -89,6 +109,8 @@ class PgEvents:
         )
         if not linked.rowcount:
             raise Conflict("line_changed")
+        if event.exchange_parent_id or event.visit_id:
+            self._link_visit(event.line_id)
         self.db.execute(
             """INSERT INTO order_event(shop,event_id,line_id,kind,occurred_at,schema_version,quantity,payload)
          VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",

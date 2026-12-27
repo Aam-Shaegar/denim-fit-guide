@@ -63,7 +63,12 @@ def batches(outcomes: list[Outcome], catalog: dict[str, dict]):
 
 
 def economic_report(
-    plan: dict, visitors: list[dict], lines: dict[str, dict], mature: list[Outcome], current: bool
+    plan: dict,
+    visitors: list[dict],
+    lines: dict[str, dict],
+    mature: list[Outcome],
+    cancelled: set[str],
+    current: bool,
 ):
     by_id = {r.line_id: r for r in mature}
     by_visit = defaultdict(list)
@@ -71,7 +76,7 @@ def economic_report(
     for line, meta in lines.items():
         if line in by_id:
             by_visit[meta["visit_id"]].append(by_id[line])
-        elif meta["pending"]:
+        elif line not in cancelled:
             pending += 1
     arms = {}
     profits = {}

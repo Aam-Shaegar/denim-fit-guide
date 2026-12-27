@@ -4,7 +4,6 @@ import json
 import re
 from dataclasses import replace
 from datetime import UTC, datetime
-from functools import partial
 from pathlib import Path
 
 from fit.factory import storage
@@ -59,7 +58,7 @@ def eligible(db, shop, when):
     if not when.tzinfo or when > datetime.now(UTC):
         raise ValueError("use a known instant")
     actor = Actor(shop, "batch", "dataset", "worker")
-    rows = snapshot(partial(db.transaction, consistent=True), actor, when, checked=True)
+    rows = snapshot(db.transaction, actor, when, checked=True)
     if isolated():
         return [replace(r, synthetic_source=True) for r in rows]
     return rows
