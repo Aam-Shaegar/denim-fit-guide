@@ -22,6 +22,8 @@
 | GET /admin, PUT /admin/settings, PUT /admin/staff, PUT /admin/domains | Администратор | При потере ответа сначала перечитайте состояние. Для настроек нужна текущая ревизия. При изменении доступа закройте старый интерфейс |
 | GET /admin/accounts, POST /admin/invites | Администратор | [Приглашения и отзыв](../operations/office.md). Для замены доступа передайте значение changed_at в previous. Повтор старого запроса вернёт 409 |
 | GET /admin/showcase, PUT /admin/showcase, POST /admin/showcase/preview, POST /admin/showcase/deploy | Администратор | [Черновик и публикация](../user/company.md). Повтор после 409 только с проверенными новыми ревизиями |
+| GET /admin/catalog, POST /admin/catalog/columns, POST /admin/catalog/preview, POST /admin/catalog/import, PUT /admin/catalog/stock | Администратор, технолог | [Загрузка и остатки](catalog.md). При конфликте повторите проверку актуального состояния |
+| POST /admin/catalog/restore | Администратор | Требуются текущая и целевая версия. При 409 перечитайте список |
 | GET /admin/health | Администратор | Поле month в формате даты выбирает отчётный месяц UTC |
 | GET /quality, POST /quality/tasks/{identity}/verify, PUT /quality/quarantine | Технолог | Перечитайте очередь. Подтверждение зависит от опубликованной версии и явной проверки. Не снимайте карантин без сверки партии |
 | POST /quality/tasks | Менеджер | Сохраните полученный номер. При потере ответа сверьте партию и вид проблемы с технологом |

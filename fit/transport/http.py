@@ -15,6 +15,7 @@ from fit.service.monitoring import Monitoring
 from fit.service.ports import Actor, Conflict, Forbidden, Missing, Unavailable
 from fit.transport.analytics import register_analytics
 from fit.transport.events import register_events
+from fit.transport.inventory import register_inventory
 from fit.transport.office import operator, register_office
 from fit.transport.people import register_people
 from fit.transport.schema import Identifier, Recommendation, Result, Session, SessionRequest, Stock
@@ -167,6 +168,7 @@ def create_app(
 
     register_office(app, access, visitor)
     register_showcase(app, access, visitor)
+    register_inventory(app, imports, visitor)
     register_people(app, access, visitor, merchant, imports)
     register_events(app, access, merchant)
     register_analytics(app, access, visitor)

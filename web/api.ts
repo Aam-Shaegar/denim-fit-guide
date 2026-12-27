@@ -127,6 +127,102 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v1/admin/catalog": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["browse_v1_admin_catalog_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/catalog/columns": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["columns_v1_admin_catalog_columns_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/catalog/import": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["submit_v1_admin_catalog_import_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/catalog/preview": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["review_v1_admin_catalog_preview_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/catalog/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["restore_v1_admin_catalog_restore_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/admin/catalog/stock": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations["adjustment_v1_admin_catalog_stock_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v1/admin/domains": {
     parameters: {
       query?: never;
@@ -673,6 +769,11 @@ export interface components {
       code: components["schemas"]["Code"];
       password: string;
     };
+    Adjustment: {
+      previous: string | null;
+      quantity: number;
+      sku: components["schemas"]["Identifier"];
+    };
     Arm: {
       conversion: number | null;
       converted: number;
@@ -706,6 +807,15 @@ export interface components {
       style: string;
       unknown: number;
     };
+    Browse: {
+      busy: boolean;
+      experiment: boolean;
+      items: components["schemas"]["CatalogItem"][];
+      jobs: components["schemas"]["Processing"][];
+      total: number;
+      version: components["schemas"]["Version"] | null;
+      versions: components["schemas"]["CatalogEntry"][];
+    };
     Candidate: {
       batch: string;
       cut: string;
@@ -721,6 +831,35 @@ export interface components {
       };
       waist_delta_cm: number;
     };
+    CatalogChanges: {
+      added: number;
+      base_version: components["schemas"]["Version"] | null;
+      existing_version: components["schemas"]["Version"] | null;
+      receipt: string;
+      removed: number;
+      removed_sample: string[];
+      retained: number;
+      stock_updates: number;
+    };
+    CatalogEntry: {
+      created_at: string;
+      variants: number;
+      version: components["schemas"]["Version"];
+    };
+    CatalogItem: {
+      batch: string;
+      brand: string;
+      color: string;
+      inseam_mm: number;
+      observed_at: string | null;
+      quantity: number | null;
+      size: string;
+      sku: string;
+      state: "active" | "inactive" | "method" | "quarantine";
+      style_id: string;
+      waist_mm: number;
+    };
+    Cell: string;
     Code: string;
     Compare: {
       candidates: components["schemas"]["Candidate"][];
@@ -735,6 +874,12 @@ export interface components {
       selected_sku?: null;
       status: "compare";
       unknown: string[];
+    };
+    ConfirmedFile: {
+      content: string;
+      mapping: components["schemas"]["Mapping"];
+      receipt: string;
+      replace?: boolean;
     };
     Consent: {
       history?: boolean;
@@ -923,6 +1068,18 @@ export interface components {
       batches: components["schemas"]["Batch"][];
       current: boolean;
     };
+    MappedFile: {
+      content: string;
+      mapping: components["schemas"]["Mapping"];
+    };
+    Mapping: {
+      columns: {
+        [key: string]: components["schemas"]["Cell"];
+      };
+      constants: {
+        [key: string]: components["schemas"]["Cell"];
+      };
+    };
     Measurement: {
       method?: components["schemas"]["Method"];
       mm: number;
@@ -996,6 +1153,15 @@ export interface components {
       requests?: number;
       server_ms?: number;
       since: string;
+    };
+    Processing: {
+      attempts: number;
+      created_at: string;
+      job_id: string;
+      result: string | null;
+      state: "pending" | "running" | "done" | "failed";
+      stock_applied: number | null;
+      stock_kept: number | null;
     };
     Profile: {
       consent: components["schemas"]["Permission"] | null;
@@ -1073,6 +1239,19 @@ export interface components {
       unit?: "cm";
       waist_flat_cm: components["schemas"]["Length"];
     };
+    Restore: {
+      base: components["schemas"]["Version"];
+      version: components["schemas"]["Version"];
+    };
+    SampleRow: {
+      brand: string;
+      inseam_mm: number;
+      quantity: number | null;
+      size: string;
+      sku: string;
+      style_id: string;
+      waist_mm: number;
+    };
     Saved: {
       id: string;
     };
@@ -1111,6 +1290,30 @@ export interface components {
       retention_days: number;
       revision: number;
       staff: components["schemas"]["StaffMember"][];
+    };
+    SheetFile: {
+      content: string;
+    };
+    SheetInfo: {
+      count: number;
+      delimiter: string;
+      encoding: string;
+      examples: string[][];
+      headers: string[];
+      mapping: components["schemas"]["Mapping"];
+      reused: boolean;
+    };
+    SheetProblem: {
+      batch: string;
+      number: number;
+      reason: string;
+    };
+    SheetReview: {
+      changes: components["schemas"]["CatalogChanges"] | null;
+      count: number;
+      errors: number;
+      issues: components["schemas"]["SheetProblem"][];
+      sample: components["schemas"]["SampleRow"][];
     };
     ShowcaseState: {
       catalog_version: string | null;
@@ -1160,6 +1363,14 @@ export interface components {
     Stock: {
       observed_at: string;
       quantity: number;
+    };
+    StockChange: {
+      updates: components["schemas"]["Adjustment"][];
+      version: components["schemas"]["Version"];
+    };
+    Submitted: {
+      job_id: string | null;
+      version: components["schemas"]["Version"] | null;
     };
     Task: {
       batch: string;
@@ -1219,6 +1430,7 @@ export interface components {
       checked: boolean;
       version: components["schemas"]["Identifier"];
     };
+    Version: string;
     Visit: {
       enabled: boolean;
       visit_id: string | null;
@@ -1892,6 +2104,571 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["Accounts"];
         };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      411: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  browse_v1_admin_catalog_get: {
+    parameters: {
+      query?: {
+        search?: string;
+        page?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Browse"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      411: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  columns_v1_admin_catalog_columns_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SheetFile"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SheetInfo"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      411: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  submit_v1_admin_catalog_import_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConfirmedFile"];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Submitted"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      411: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  review_v1_admin_catalog_preview_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MappedFile"];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SheetReview"];
+        };
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      411: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  restore_v1_admin_catalog_restore_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Restore"];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      411: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Failure"];
+        };
+      };
+    };
+  };
+  adjustment_v1_admin_catalog_stock_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["StockChange"];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       401: {
         headers: {

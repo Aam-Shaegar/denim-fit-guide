@@ -11,6 +11,7 @@ from psycopg_pool import ConnectionPool, PoolClosed, PoolTimeout
 from fit.domain.features import Features
 from fit.domain.fit import FitScore, Garment, Measurement, Method, Variant, VariantKey, Zone
 from fit.repository.analytics import PgAnalysis
+from fit.repository.inventory import PgInventory, record_stock
 from fit.repository.monitoring import PgMonitoring
 from fit.repository.office import PgOffice
 from fit.repository.orders import PgEvents
@@ -115,12 +116,13 @@ class PgCatalogRepository(Scoped):
 
     def publish(self, job: Job, items: list[Variant], errors: list[Problem]):
         lease = self.db.execute(
-            "SELECT state,attempts FROM job WHERE shop=%s AND id=%s FOR UPDATE", (self.shop, job.id)
+            "SELECT state,attempts,replacement,stock_time FROM job WHERE shop=%s AND id=%s FOR UPDATE",
+            (self.shop, job.id),
         ).fetchone()
         if not lease or lease["state"] != "running" or lease["attempts"] != job.attempt:
             raise Conflict("lease")
         state = self.db.execute(
-            "SELECT suspended FROM shop WHERE shop=%s FOR UPDATE", (self.shop,)
+            "SELECT active_version,suspended FROM shop WHERE shop=%s FOR UPDATE", (self.shop,)
         ).fetchone()
         if (
             state["suspended"]
@@ -142,12 +144,20 @@ class PgCatalogRepository(Scoped):
                 "INSERT INTO issue(shop,job_id,row_number,batch,problem) VALUES(%s,%s,%s,%s,%s)",
                 [(self.shop, job.id, e.number, e.batch, e.reason) for e in errors],
             )
-        result = "obsolete" if newer else "invalid"
-        if items and not newer:
+        replacement = lease["replacement"]
+        outdated = replacement["base"] != state["active_version"] if replacement else bool(newer)
+        applied = kept = None
+        result = "obsolete" if outdated else "invalid"
+        if items and not outdated and not (replacement and errors):
             result = self.insert_version(job.digest, items)
+            if replacement:
+                quantities = replacement["stock"]
+                applied = record_stock(self.db, self.shop, quantities, lease["stock_time"])
+                kept = len(quantities) - applied
         self.db.execute(
-            "UPDATE job SET state='done',result=%s WHERE shop=%s AND id=%s",
-            (result, self.shop, job.id),
+            """UPDATE job SET state='done',result=%s,stock_applied=%s,stock_kept=%s,
+            replacement=NULL,stock_time=NULL WHERE shop=%s AND id=%s""",
+            (result, applied, kept, self.shop, job.id),
         )
 
     def insert_version(self, digest: str, items: list[Variant]) -> str:
@@ -347,6 +357,7 @@ class PgUnit:
         self.stock = PgStock(db, actor)
         self.office = PgOffice(db, actor)
         self.showcase = PgShowcase(db, actor)
+        self.inventory = PgInventory(db, actor)
         self.sessions = PgSessions(db, actor)
         self.events = PgEvents(db, actor)
         self.monitoring = PgMonitoring(db, actor)

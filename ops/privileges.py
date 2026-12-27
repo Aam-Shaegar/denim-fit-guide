@@ -7,22 +7,22 @@ from fit.settings import database_url
 
 ACCESS = {
     "api": {
-        "SELECT": """migration showcase office_account shop catalog variant measurement stock replay decision job issue storefront
+        "SELECT": """migration catalog_mapping showcase office_account shop catalog variant measurement stock replay decision job issue storefront
         access_session staff audit profile reference_item training_input quarantine order_line order_event
         reconciliation history_link rollout scoring_run experiment assignment usage_day""",
-        "INSERT": """showcase office_account stock replay decision job issue storefront access_session staff audit profile reference_item
+        "INSERT": """catalog_mapping showcase office_account stock replay decision job issue storefront access_session staff audit profile reference_item
         training_input quarantine order_line order_event reconciliation history_link scoring_run experiment assignment usage_day""",
-        "UPDATE": """showcase office_account stock replay job issue access_session staff profile reference_item order_line
+        "UPDATE": """catalog_mapping showcase office_account stock replay job issue access_session staff profile reference_item order_line
         reconciliation experiment assignment usage_day""",
         "DELETE": "office_account access_session replay storefront staff history_link training_input quarantine",
-        "UPDATE (enabled,integration_enabled,retention_days,revision)": "shop",
+        "UPDATE (active_version,enabled,integration_enabled,retention_days,revision)": "shop",
     },
     "worker": {
-        "SELECT": """shop job decision experiment profile history_link reference_item training_input
+        "SELECT": """shop stock job decision experiment profile history_link reference_item training_input
         access_session replay reconciliation order_event scoring_run""",
-        "UPDATE": "job reconciliation decision",
+        "UPDATE": "stock job reconciliation decision",
         "UPDATE (active_version,next_version)": "shop",
-        "INSERT": "catalog variant measurement issue reconciliation",
+        "INSERT": "stock catalog variant measurement issue reconciliation",
         "DELETE": "access_session replay reference_item history_link training_input scoring_run",
     },
     "snapshot": {

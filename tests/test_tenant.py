@@ -135,7 +135,13 @@ def test_runtime_roles(grid, files):
             )
             assert len(unit.operations.queue(QualityPage())["measurements"]) == 12
             unit.operations.configure(1, True, True, 30)
-        ImportCatalog(tx, files).execute(SYSTEM, sample("40"))
+        job = ImportCatalog(tx, files).execute(SYSTEM, sample("40"))
+        with tx(admin) as unit:
+            stock = unit.inventory
+            assert stock.busy()
+            assert stock.rows("c17", "B410", 1)[0] == 2
+            stock.remember({"columns": {}, "constants": {}})
+            stock.stage(job, "c17", {"B410-30-32": 2}, stock.state(lock=True)["stamp"])
         People(tx).delete(actor)
         change("worker")
         with pytest.raises(errors.InsufficientPrivilege), conn.transaction():
@@ -160,8 +166,13 @@ def test_runtime_roles(grid, files):
         change("api")
         with tx(SYSTEM) as unit:
             assert unit.catalog.snapshot("B-410-blue").version == "c18"
+            assert unit.stock.check("B410-30-32") == 2
+            assert unit.inventory.recent()[0]["stock_applied"] == 1
+            unit.inventory.activate("c17")
+            assert unit.inventory.mapping() == {"columns": {}, "constants": {}}
         with tx(replace(SYSTEM, shop="alt")) as unit:
             assert not unit.catalog.snapshot("B-410-blue").items
+            assert unit.inventory.mapping() is None
 
 
 def test_factor_and_inference_credentials_are_scoped(tmp_path, monkeypatch):
