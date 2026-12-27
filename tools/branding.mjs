@@ -98,6 +98,8 @@ export async function checkBranding({
     });
     await page.getByText(/Для ссылок используйте HTTPS/).waitFor();
     await page.getByLabel("Файл оформления").setInputFiles(file);
+    await page.getByText("96 × 96 пикселей").waitFor();
+    assert.equal(await shop.inputValue(), name);
     await button("Сохранить черновик").click();
     await page.getByText("Сохранён", { exact: true }).waitFor();
     const stored = await api(route);

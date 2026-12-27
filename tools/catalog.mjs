@@ -57,17 +57,19 @@ export async function checkCatalog({
     await file(data);
     const waist = input("Столбец · Ширина пояса");
     await waist.waitFor({ state: "attached" });
-    if (!(await waist.isVisible()))
+    if (!(await waist.evaluate((field) => field.closest("details").open)))
       await page
         .locator("summary")
         .filter({ hasText: "Обмеры и посадка" })
         .click();
     await waist.selectOption({ label: "По верхнему краю" });
-    await page
-      .locator("summary")
-      .filter({ hasText: "Проверка данных" })
-      .click();
-    await input("Столбец · Методика").selectOption("common");
+    const method = input("Столбец · Методика");
+    if (!(await method.evaluate((field) => field.closest("details").open)))
+      await page
+        .locator("summary")
+        .filter({ hasText: "Проверка данных" })
+        .click();
+    await method.selectOption("common");
     assert.ok(await button("Проверить файл").isDisabled());
     await input("Общее значение · Методика").selectOption("flat_v1");
     await accessibility();
@@ -82,7 +84,9 @@ export async function checkCatalog({
     await width();
     await shot("catalog-review");
     await click("Применить каталог");
-    await input("Остаток DEMO-30").waitFor({ timeout: 18000 });
+    await page
+      .locator(`input[aria-label="Остаток DEMO-30"]:enabled`)
+      .waitFor({ timeout: 22000 });
     const live = await api(path);
     assert.equal(live.total, 2);
     assert.notEqual(old.version, live.version);

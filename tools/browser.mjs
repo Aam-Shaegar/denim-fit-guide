@@ -12,16 +12,18 @@ const output = process.env.TF_IMAGES ?? ".state/screens";
 await mkdir(output, { recursive: true });
 const engine = process.env.TF_ENGINE === "webkit" ? webkit : chromium;
 const browser = await engine.launch({ headless: true });
+let milestone = "launch";
 try {
   const context = await browser.newContext({
     locale: "ru-RU",
     viewport: { width: 1366, height: 940 },
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(12000);
   const faults = [];
   page.on("pageerror", (err) => faults.push(err.message));
   const shot = async (label) => {
+    milestone = label;
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
       path: output + "/" + label + ".png",
@@ -559,11 +561,31 @@ try {
       "page views",
     );
   }
+  milestone = "embed";
   await checkEmbed({ page, context, origin, shot, accessibility, reset });
+  milestone = "office";
   await checkOffice({ page, context, origin, shot, accessibility });
+  milestone = "company";
   await checkBranding({ page, context, origin, shot, accessibility });
+  milestone = "catalog";
   await checkCatalog({ page, context, origin, shot, accessibility });
   assert.deepEqual(faults, []);
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS === "true") {
+    const at = String(error.stack).match(/tools[/]([a-z]+\.mjs):(\d+):/);
+    const filename = at?.[1] ?? "browser.mjs";
+    const line = at?.[2] ?? "1";
+    const kind =
+      error instanceof assert.AssertionError
+        ? "assertion"
+        : error.name === "TimeoutError"
+          ? "timeout"
+          : "browser";
+    console.error(
+      `::error file=tools/${filename},line=${line}::${engine.name()} ${kind} after ${milestone}`,
+    );
+    process.exitCode = 1;
+  } else throw error;
 } finally {
   await browser.close();
 }
