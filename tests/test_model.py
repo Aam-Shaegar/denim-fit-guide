@@ -161,6 +161,8 @@ def test_tf05_and_shadow(api, trained):
     ).raise_for_status()
     with api.db.pool.connection() as conn:
         assert not conn.execute("SELECT 1 FROM training_input").fetchall()
+    with pytest.raises(ValueError, match="shadow observations"):
+        activate(dsn, "sample", "canary", ["B", "C"], path, "test")
     activate(dsn, "sample", "canary", ["B"], path, "test")
     release = Release(report["version"], "canary", ["B"])
     visitors = [replace(SHOPPER, owner=f"p{i}", session=f"s{i}") for i in range(1000)]
@@ -291,7 +293,7 @@ def test_snapshot_consent_and_correction(api):
     assert not snapshot(api.db.transaction, WORKER, when + timedelta(days=2))
 
 
-def test_complete_candidates_and_paired_and_grouping():
+def test_complete_candidates_and_paired_and_grouping(tmp_path):
     from fit.domain.fit import FitScore
     from ml.train import grid_decision, marked_waist
 
@@ -316,7 +318,8 @@ def test_complete_candidates_and_paired_and_grouping():
     with pytest.raises(ValueError, match="label type"):
         replace(row, synthetic_source="false")
     with pytest.raises(ValueError, match="provenance"):
-        train([row], CUTS, {"Z"}, None, "partner")
+        train([row], CUTS, {"Z"}, tmp_path / "forbidden", "partner")
+    assert not (tmp_path / "forbidden").exists()
 
 
 def test_common_zones_and_voluntary_ranking():
@@ -355,3 +358,50 @@ def test_model_reproducibility_and_coverage(trained, tmp_path):
     assert report["brand_coverage"]["Z"]["requests"] > 0
     sample = [r.features for r in rows[:8]]
     assert Bundle(path).score(sample) == Bundle(tmp_path / "replay").score(sample)
+
+
+def test_untrusted_metrics_cannot_be_loaded(files, trained, tmp_path):
+    from ops.artifacts import download, upload
+
+    path, report = trained
+    prefix = upload(files, "sample", path)
+    digest = file_digest(path / "release.json")
+    files.put(prefix + "/metrics.json", json.dumps(report | {"screen_gate": True}).encode())
+    target = tmp_path / "candidate"
+    with pytest.raises(ValueError, match="metrics digest"):
+        download(files, "sample", target, report["version"], digest)
+    assert not target.exists()
+
+
+def test_reject_incomplete_before_registering(files, trained, tmp_path):
+    from shutil import copytree
+
+    from ops.artifacts import upload
+
+    path, report = trained
+    broken = copytree(path, tmp_path / "damaged")
+    (broken / "risk.cbm").write_bytes(b"invalid")
+    with pytest.raises(ValueError, match="weights changed"):
+        upload(files, "sample", broken)
+    assert not files.path("sample/registry/" + report["version"]).exists()
+
+
+def test_preserve_first_bundle_and_require_revision(tmp_path, monkeypatch):
+    old = tmp_path / "fit.cbm"
+    old.write_bytes(b"preserve")
+    with pytest.raises(FileExistsError):
+        train(synthetic(1300), CUTS, {"Z"}, tmp_path, "synthetic")
+    assert old.read_bytes() == b"preserve" and not (tmp_path / "release.json").exists()
+    monkeypatch.setenv("TF_CODE_VERSION", "working-copy")
+    with pytest.raises(ValueError, match="TF_CODE_VERSION"):
+        train(synthetic(1300), CUTS, {"Z"}, tmp_path / "unversioned", "synthetic")
+    assert not (tmp_path / "unversioned" / "release.json").exists()
+
+
+def test_no_rollout_for_suspended_shop(api, trained):
+    from ops.tenant import suspend
+
+    with api.db.pool.connection() as conn:
+        suspend(conn, "sample")
+    with pytest.raises(ValueError, match="shop"):
+        activate(api.db.pool.conninfo, "sample", "shadow", ["B"], trained[0], "test")

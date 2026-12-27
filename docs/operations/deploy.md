@@ -6,7 +6,7 @@
 
 ```sh
 docker build --target api -t denim-api:rc1 .
-docker build --target training -t denim-training:rc1 .
+docker build --target training --build-arg TF_CODE_VERSION="$(git rev-parse HEAD)" -t denim-training:rc1 .
 docker build --target inference -t denim-inference:rc1 .
 docker build --target client --output type=local,dest=.state/client .
 ```

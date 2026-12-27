@@ -8,12 +8,14 @@ import subprocess
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter, process_time
 
 import catboost
 import numpy as np
 from catboost import CatBoostClassifier
 
+from fit.adapters.artifacts import FILES, verify_bundle
 from fit.domain.features import MAX_CANDIDATES, SCHEMA
 from fit.domain.fit import FitPolicy, Zone
 from fit.service.rollout import match_scores
@@ -214,12 +216,38 @@ def paired_ranking(groups):
 
 
 def train(rows: list[Example], cuts: tuple, holdout: set[str], out: Path, source: str, seed=410):
-    start = perf_counter()
-    cpu = process_time()
     if source not in ("partner", "synthetic") or (
         source == "partner" and any(r.synthetic_source for r in rows)
     ):
         raise ValueError("dataset provenance")
+    out.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if any((out / name).exists() or (out / name).is_symlink() for name in FILES):
+        raise FileExistsError("choose a new model directory")
+    code = os.getenv("TF_CODE_VERSION")
+    if not code and Path(".git").exists():
+        code = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if not code or not re.fullmatch(r"[0-9a-f]{40}", code):
+        raise ValueError("set TF_CODE_VERSION to the complete Git revision")
+    with TemporaryDirectory(dir=out) as name:
+        stage = Path(name)
+        results = _build_candidate(rows, cuts, holdout, stage, source, seed, code)
+        verify_bundle({file: (stage / file).read_bytes() for file in FILES})
+        for file in FILES:
+            os.link(stage / file, out / file)
+        return results
+
+
+def _build_candidate(
+    rows: list[Example],
+    cuts: tuple,
+    holdout: set[str],
+    out: Path,
+    source: str,
+    seed: int,
+    code: str,
+):
+    start = perf_counter()
+    cpu = process_time()
     parts = split(rows, *cuts, holdout)
     ordered = sorted(parts["train"], key=lambda r: r.when)
     if len(ordered) < 100:
@@ -255,10 +283,6 @@ def train(rows: list[Example], cuts: tuple, holdout: set[str], out: Path, source
     temperatures["baseline"] = calibrate(cal["baseline"], cal["fit"][1])
     results = evaluation(test, models, temperatures, holdout, parts["train"])
     checksum = hashlib.sha256(dumps(rows)).hexdigest()
-    code = (
-        os.getenv("TF_CODE_VERSION")
-        or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    )
     training_hash = hashlib.sha256(
         b"".join(
             p.read_bytes()
@@ -279,7 +303,6 @@ def train(rows: list[Example], cuts: tuple, holdout: set[str], out: Path, source
             sort_keys=True,
         ).encode()
     ).hexdigest()[:16]
-    out.mkdir(parents=True, exist_ok=True)
     for name, model in models.items():
         model.save_model(str(out / (name + ".cbm")))
     manifest = {
@@ -361,6 +384,8 @@ def train(rows: list[Example], cuts: tuple, holdout: set[str], out: Path, source
     results["version"] = version
     results["source"] = source
     (out / "metrics.json").write_text(json.dumps(results, sort_keys=True, indent=2))
+    manifest["metrics_sha256"] = file_digest(out / "metrics.json")
+    (out / "release.json").write_text(json.dumps(manifest, sort_keys=True, indent=2))
     return results
 
 

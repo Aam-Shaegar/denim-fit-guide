@@ -1,11 +1,11 @@
 import argparse
 import hashlib
-import json
 import re
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
+from fit.adapters.artifacts import FILES, verify_bundle
 from fit.factory import storage
 from fit.repository.pg import Database
 from fit.service.ports import Actor, BlobStore
@@ -14,18 +14,10 @@ from ml.dataset import dumps, snapshot
 
 
 def upload(store: BlobStore, shop: str, path: Path) -> str:
-    info = json.loads((path / "release.json").read_text())
-    if not re.fullmatch(r"[a-f0-9]{16}", info["version"]):
-        raise ValueError("version identifier")
-    if json.loads((path / "metrics.json").read_text())["version"] != info["version"]:
-        raise ValueError("metrics version")
+    objects = {name: (path / name).read_bytes() for name in FILES}
+    info = verify_bundle(objects)
     prefix = f"{shop_name(shop)}/registry/{info['version']}"
-    files = ("fit.cbm", "risk.cbm", "metrics.json", "release.json")
-    for name in files:
-        data = (path / name).read_bytes()
-        digest = hashlib.sha256(data).hexdigest()
-        if name.endswith(".cbm") and digest != info["hashes"][name[:-4]]:
-            raise ValueError("weights changed")
+    for name, data in objects.items():
         key = prefix + "/" + name
         store.put_once(key, data)
         if store.get(key) != data:
@@ -40,15 +32,13 @@ def download(store: BlobStore, shop: str, path: Path, version: str, digest: str)
     manifest = store.get(prefix + "/release.json")
     if hashlib.sha256(manifest).hexdigest() != digest:
         raise ValueError("unapproved manifest")
-    info = json.loads(manifest)
+    objects = {
+        name: manifest if name == "release.json" else store.get(prefix + "/" + name)
+        for name in FILES
+    }
+    info = verify_bundle(objects)
     if info["version"] != version:
         raise ValueError("version mismatch")
-    objects = {"release.json": manifest, "metrics.json": store.get(prefix + "/metrics.json")}
-    for name in ("fit", "risk"):
-        data = store.get(prefix + "/" + name + ".cbm")
-        if hashlib.sha256(data).hexdigest() != info["hashes"][name]:
-            raise ValueError("corrupt weights")
-        objects[name + ".cbm"] = data
     path.mkdir(parents=True, exist_ok=False, mode=0o700)
     for name, data in objects.items():
         (path / name).write_bytes(data)

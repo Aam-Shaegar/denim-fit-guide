@@ -72,7 +72,12 @@ class Recommend:
             fallback = None
             release = tx.decisions.release()
             verdict = self.policy.decide(req, options)
-            if release and vectors and all(v.brand in release.brands for v in vectors):
+            if (
+                release
+                and vectors
+                and vectors[0].brand in release.brands
+                and all(v.brand == vectors[0].brand for v in vectors)
+            ):
                 scores, trial = evaluate(actor, release, self.scorers.get(actor.shop), vectors)
                 if scores:
                     proposed = self.policy.decide(req, options, scores)

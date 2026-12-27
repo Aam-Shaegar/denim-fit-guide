@@ -233,8 +233,8 @@ class PgDecisionStore(Scoped):
 
     def record_trial(self, decision_id: str, trial: Trial):
         self.db.execute(
-            """INSERT INTO scoring_run(shop,decision_id,version,mode,latency_ms,shown,same_first,failure,proposed_status,proposed_sku)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            """INSERT INTO scoring_run(shop,decision_id,version,mode,latency_ms,shown,same_first,failure,proposed_status,proposed_sku,brand)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 self.shop,
                 decision_id,
@@ -246,6 +246,7 @@ class PgDecisionStore(Scoped):
                 trial.failure,
                 trial.proposed_status,
                 trial.proposed_sku,
+                trial.brand,
             ),
         )
 

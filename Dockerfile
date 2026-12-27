@@ -30,6 +30,8 @@ USER 10002:10002
 CMD ["python","-m","uvicorn","ml.server:app","--factory","--host","0.0.0.0","--port","8090","--no-access-log"]
 
 FROM base AS training
+ARG TF_CODE_VERSION
+ENV TF_CODE_VERSION=${TF_CODE_VERSION}
 COPY --from=model_packages /app/.venv .venv
 COPY fit fit
 COPY ml ml

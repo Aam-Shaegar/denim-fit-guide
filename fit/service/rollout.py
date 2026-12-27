@@ -25,6 +25,7 @@ class Release:
 @dataclass(frozen=True)
 class Trial:
     release: Release
+    brand: str
     latency: float
     shown: bool
     same_first: bool | None
@@ -61,5 +62,9 @@ def evaluate(
             raise Unavailable("incompatible")
         scores = match_scores(features, prediction.scores)
     except Unavailable as e:
-        return None, Trial(release, (perf_counter() - start) * 1000, False, None, str(e))
-    return scores, Trial(release, (perf_counter() - start) * 1000, release.show(actor), None, None)
+        return None, Trial(
+            release, features[0].brand, (perf_counter() - start) * 1000, False, None, str(e)
+        )
+    return scores, Trial(
+        release, features[0].brand, (perf_counter() - start) * 1000, release.show(actor), None, None
+    )
