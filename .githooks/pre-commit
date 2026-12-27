@@ -1,1 +1,1 @@
-exec python3 tools/guard.py index
+exec .venv/bin/python tools/guard.py index

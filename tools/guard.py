@@ -1,6 +1,7 @@
 import ast
 import io
 import re
+import stat
 import subprocess
 import sys
 import tokenize
@@ -8,7 +9,7 @@ import zipfile
 from pathlib import PurePosixPath
 
 DENIED = re.compile(
-    r"(^|/)(\.env[^/]*|\.DS_Store|\.(idea|vscode|aws|git|agents|venv|state|cache)|\.(?!(?:github|githooks)/)[^/]+(?=/)|"
+    r"(^|/)(\.env[^/]*|\.DS_Store|"
     r"node_modules|__pycache__|.*_cache|logs?|coverage|dist|build|data|dumps?|backups?|"
     r"artifacts|catboost_info|orders|sessions|returns|checkpoints)(/|$)",
     re.I,
@@ -57,8 +58,17 @@ def git(*args: str) -> bytes:
 
 def check(name: str, data: bytes) -> None:
     path = PurePosixPath(name)
+    hidden = [p for p in path.parts if p.startswith(".")]
     if (
         path.is_absolute()
+        or path.as_posix() != name
+        or "\\" in name
+        or not name.isprintable()
+        or (
+            hidden
+            and name not in EXACT
+            and not (hidden == [".github"] and name.startswith(".github/workflows/"))
+        )
         or ".." in path.parts
         or DENIED.search(name)
         or (name not in EXACT and path.suffix not in EXTENSIONS)
@@ -90,8 +100,10 @@ def check(name: str, data: bytes) -> None:
             and path.suffix != ".css"
         ):
             raise ValueError(f"{name} comment")
-        if (path.suffix == ".css" and "/*" in clean) or (
-            path.suffix != ".css" and re.search(r"^\s*#", clean, re.M)
+        if (
+            (path.suffix == ".css" and "/*" in clean)
+            or (path.suffix == ".sql" and "--" in clean)
+            or (path.suffix != ".css" and re.search(r"(?:^|\s)#", clean, re.M))
         ):
             raise ValueError(f"{name} comment")
 
@@ -99,14 +111,31 @@ def check(name: str, data: bytes) -> None:
 def scan(mode: str) -> int:
     if mode.endswith(".zip"):
         with zipfile.ZipFile(mode) as archive:
+            names = set()
             for item in archive.infolist():
+                if (
+                    item.filename in names
+                    or stat.S_ISLNK(item.external_attr >> 16)
+                    or item.file_size > 2_500_000
+                ):
+                    raise ValueError("unsafe archive entry")
+                names.add(item.filename)
                 if not item.is_dir():
                     check(item.filename, archive.read(item))
+            if not names:
+                raise ValueError("empty archive")
             return len(archive.infolist())
     if mode not in {"history", "index"}:
         raise ValueError(mode)
     trees = git("rev-list", "--all").decode().split() if mode == "history" else [None]
+    if mode == "history":
+        metadata = git("log", "--all", "--format=%B") + git(
+            "for-each-ref", "--format=%(refname) %(contents)", "refs/tags"
+        )
+        if SECRET.search(metadata.decode()):
+            raise ValueError("sensitive revision metadata")
     seen = set()
+    entries = []
     for tree in trees:
         listing = git("ls-tree", "-rz", tree) if tree else git("ls-files", "-sz")
         for record in listing.split(b"\0")[:-1]:
@@ -114,10 +143,23 @@ def scan(mode: str) -> int:
                 continue
             info, name = record.split(b"\t", 1)
             flags, obj, stage = info.decode().split()
-            if flags not in ("100644", "100755"):
+            if flags not in ("100644", "100755") or (not tree and stage != "0"):
                 raise ValueError("non-file entry")
-            check(name.decode(), git("cat-file", "blob", stage if tree else obj))
+            entries.append((name.decode(), stage if tree else obj))
             seen.add(record)
+    for offset in range(0, len(entries), 32):
+        batch = entries[offset : offset + 32]
+        data = subprocess.check_output(
+            ["git", "cat-file", "--batch"], input="".join(sha + "\n" for _, sha in batch).encode()
+        )
+        stream = io.BytesIO(data)
+        for name, sha in batch:
+            oid, kind, size = stream.readline().decode().split()
+            if oid != sha or kind != "blob":
+                raise ValueError("unexpected git object")
+            check(name, stream.read(int(size)))
+            if stream.read(1) != b"\n":
+                raise ValueError("truncated git object")
     return len(seen)
 
 
