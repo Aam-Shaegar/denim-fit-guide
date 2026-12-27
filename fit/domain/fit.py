@@ -2,8 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import StrEnum
-from math import isfinite
-from typing import Literal
+from typing import Literal, Protocol, Self
 
 
 class Zone(StrEnum):
@@ -163,7 +162,21 @@ class FitScore:
     risk: float
 
     def valid(self) -> bool:
-        return all(isfinite(x) and 0 <= x <= 1 for x in (self.fit, self.risk))
+        return isinstance(self.sku, str) and all(
+            type(x) in (float, int) and 0 <= x <= 1 for x in (self.fit, self.risk)
+        )
+
+
+class Rankable(Protocol):
+    @property
+    def sku(self) -> str: ...
+    @property
+    def loss(self) -> int: ...
+    def indistinguishable(self, other: Self) -> bool: ...
+
+
+def weighted_distance(zone: str, distance: int) -> int:
+    return distance * (2 if zone in (Zone.WAIST, Zone.HIP) else 1)
 
 
 @dataclass(frozen=True)
@@ -172,10 +185,12 @@ class Compared:
     zones: dict[Zone, Difference]
 
     @property
+    def sku(self) -> str:
+        return self.item.sku
+
+    @property
     def loss(self) -> int:
-        return sum(
-            d.distance * (2 if z in (Zone.WAIST, Zone.HIP) else 1) for z, d in self.zones.items()
-        )
+        return sum(weighted_distance(z, d.distance) for z, d in self.zones.items())
 
     def indistinguishable(self, other: Compared) -> bool:
         a, b = self.item.garment, other.item.garment
@@ -230,9 +245,32 @@ class FitPolicy:
 
     @classmethod
     def model_priority(cls, score: FitScore, best: float, geometry_loss: int):
-        if score.fit >= cls.min_fit and best - score.fit <= cls.near_fit:
+        if score.fit >= cls.min_fit and Decimal(str(best)) - Decimal(str(score.fit)) <= Decimal(
+            str(cls.near_fit)
+        ):
             return 0, score.risk, -score.fit, geometry_loss
         return 1, -score.fit, score.risk, geometry_loss
+
+    @classmethod
+    def shortlist[T: Rankable](
+        cls, options: list[T], scores: dict[str, FitScore] | None
+    ) -> tuple[tuple[T, ...], bool]:
+        if not options:
+            return (), False
+        if scores:
+            best = max(s.fit for s in scores.values())
+            if best < cls.min_fit:
+                return (), False
+            ordered = sorted(
+                options, key=lambda c: (cls.model_priority(scores[c.sku], best, c.loss), c.sku)
+            )
+        else:
+            ordered = sorted(options, key=lambda c: (c.loss, c.sku))
+        first = ordered[0]
+        for other in ordered[1:]:
+            if first.indistinguishable(other):
+                return (first, other), True
+        return tuple(ordered[:2]), False
 
     def decide(
         self, req: Request, options: list[Compared], scores: dict[str, FitScore] | None = None
@@ -245,21 +283,16 @@ class FitPolicy:
             and any(x.item.garment.cut != req.reference.cut and x.item.garment.hip for x in options)
         ):
             return Verdict("need_input", required="hip_flat_cm", reason="different_cut")
-        ordered = sorted(options, key=lambda c: (c.loss, c.item.sku))
-        if scores:
-            best = max(s.fit for s in scores.values())
-            if best >= self.min_fit:
-                ordered.sort(key=lambda c: self.model_priority(scores[c.item.sku], best, c.loss))
-            elif (
+        top, tied = self.shortlist(options, scores)
+        if not top:
+            if (
                 not req.reference.hip
                 and not req.allow_partial
                 and any(c.item.garment.hip for c in options)
             ):
                 return Verdict("need_input", required="hip_flat_cm", reason="low_confidence")
-            else:
-                return Verdict("abstain", reason="low_confidence")
-        top = tuple(ordered[:2])
-        if len(top) == 2 and top[0].indistinguishable(top[1]):
+            return Verdict("abstain", reason="low_confidence")
+        if tied:
             return Verdict("compare", top, "within_tolerance")
         if scores:
             return Verdict("recommend", top, winner=top[0].item.sku)

@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool, PoolClosed, PoolTimeout
 
 from fit.domain.features import Features
-from fit.domain.fit import Garment, Measurement, Method, Variant, VariantKey, Zone
+from fit.domain.fit import FitScore, Garment, Measurement, Method, Variant, VariantKey, Zone
 from fit.repository.analytics import PgAnalysis
 from fit.repository.monitoring import PgMonitoring
 from fit.repository.orders import PgEvents
@@ -233,7 +233,8 @@ class PgDecisionStore(Scoped):
 
     def record_trial(self, decision_id: str, trial: Trial):
         self.db.execute(
-            "INSERT INTO scoring_run VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
+            """INSERT INTO scoring_run(shop,decision_id,version,mode,latency_ms,shown,same_first,failure,proposed_status,proposed_sku)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 self.shop,
                 decision_id,
@@ -243,10 +244,14 @@ class PgDecisionStore(Scoped):
                 trial.shown,
                 trial.same_first,
                 trial.failure,
+                trial.proposed_status,
+                trial.proposed_sku,
             ),
         )
 
-    def capture(self, decision_id: str, features: list[Features]):
+    def capture(
+        self, decision_id: str, features: list[Features], scores: dict[str, FitScore] | None
+    ):
         allowed = self.db.execute(
             """SELECT 1 FROM profile WHERE shop=%s AND owner_id=%s AND training
              AND deleted_at IS NULL FOR SHARE""",
@@ -256,9 +261,18 @@ class PgDecisionStore(Scoped):
             return
         with self.db.cursor() as cur:
             cur.executemany(
-                "INSERT INTO training_input(shop,owner_id,decision_id,sku,features) VALUES(%s,%s,%s,%s,%s)",
+                """INSERT INTO training_input(shop,owner_id,decision_id,sku,features,predicted_fit,predicted_risk)
+                VALUES(%s,%s,%s,%s,%s,%s,%s)""",
                 [
-                    (self.shop, self.actor.owner, decision_id, f.sku, Jsonb(asdict(f)))
+                    (
+                        self.shop,
+                        self.actor.owner,
+                        decision_id,
+                        f.sku,
+                        Jsonb(asdict(f)),
+                        scores[f.sku].fit if scores else None,
+                        scores[f.sku].risk if scores else None,
+                    )
                     for f in features
                 ],
             )

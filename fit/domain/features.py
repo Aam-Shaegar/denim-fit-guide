@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from math import isfinite
 
-from fit.domain.fit import Compared, Request, Zone
+from fit.domain.fit import Compared, Request, Zone, indistinguishable, weighted_distance
 
 SCHEMA = "jeans-1"
 MAX_CANDIDATES = 200
@@ -55,6 +55,18 @@ class Features:
     def adjusted(self, zone: str) -> int:
         shift = self.preference if zone in ("waist", "hip") else 0
         return self.delta[zone] - shift - (self.hip_shift if zone == "hip" else 0)
+
+    @property
+    def loss(self) -> int:
+        return sum(
+            weighted_distance(z, max(0, abs(self.adjusted(z)) - self.tolerance[z]))
+            for z in self.delta
+        )
+
+    def indistinguishable(self, other: Features) -> bool:
+        return (self.cut, self.stretch) == (other.cut, other.stretch) and indistinguishable(
+            self.delta, self.tolerance, other.delta, other.tolerance
+        )
 
     def inputs(self, prior: float) -> list[float]:
         if not isfinite(prior) or not 0 <= prior <= 1:

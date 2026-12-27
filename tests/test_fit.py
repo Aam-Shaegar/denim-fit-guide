@@ -111,3 +111,39 @@ def test_invalid_garment_and_units():
             replace(pair(), stretch=stretch)
     with pytest.raises(SizeError):
         replace(anna(), preference="ignored")
+
+
+def test_tf04_checks_whole_grid_and_offline_agrees():
+    from fit.domain.features import FeatureBuilder
+    from fit.domain.fit import FitScore
+    from ml.train import grid_decision
+
+    policy = FitPolicy()
+    options = policy.compare(anna(), [jeans(395), jeans(375, "29"), jeans(397, "31")])
+    scores = {
+        row.item.sku: FitScore(row.item.sku, score, 0.2)
+        for row, score in zip(options, (0.95, 0.85, 0.7), strict=True)
+    }
+    decision = policy.decide(anna(), options, scores)
+    assert (
+        decision.status == "compare"
+        and decision.reason == "within_tolerance"
+        and not decision.winner
+    )
+    assert [v.item.key.size for v in decision.candidates] == ["W30/L32", "W31/L32"]
+    vectors = [FeatureBuilder().build(anna(), row) for row in options]
+    assert grid_decision(vectors, list(reversed(scores.values()))) is None
+
+
+def test_close_scores_include_the_exact_boundary():
+    from fit.domain.fit import FitScore
+
+    policy = FitPolicy()
+    options = policy.compare(anna(), [jeans(395), jeans(375, "29")])
+    first, second = [x.item.sku for x in options]
+    scores = {first: FitScore(first, 0.81, 0.8), second: FitScore(second, 0.79, 0.1)}
+    assert policy.decide(anna(), options, scores).winner == second
+    scores[second] = FitScore(second, 0.78999, 0.1)
+    assert policy.decide(anna(), options, scores).winner == first
+    assert not FitScore("a", True, 0.1).valid()
+    assert not FitScore("a", 10**400, 0.1).valid()

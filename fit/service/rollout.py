@@ -29,11 +29,17 @@ class Trial:
     shown: bool
     same_first: bool | None
     failure: str | None
+    proposed_status: str | None = None
+    proposed_sku: str | None = None
 
 
 def match_scores(rows: list[Features], scores: list[FitScore]) -> dict[str, FitScore]:
     by_sku = {s.sku: s for s in scores if s.valid()}
-    if len(by_sku) != len(scores) or set(by_sku) != {x.sku for x in rows}:
+    if (
+        len(rows) != len(scores)
+        or len(by_sku) != len(scores)
+        or set(by_sku) != {x.sku for x in rows}
+    ):
         raise Unavailable("invalid_batch")
     return by_sku
 
@@ -43,7 +49,6 @@ def evaluate(
     release: Release,
     scorer: FitScorer | None,
     features: list[Features],
-    baseline: str,
 ):
     start = perf_counter()
     try:
@@ -57,8 +62,4 @@ def evaluate(
         scores = match_scores(features, prediction.scores)
     except Unavailable as e:
         return None, Trial(release, (perf_counter() - start) * 1000, False, None, str(e))
-    shown = release.show(actor)
-    same = max(scores, key=lambda k: scores[k].fit) == baseline
-    return (scores if shown else None), Trial(
-        release, (perf_counter() - start) * 1000, shown, same, None
-    )
+    return scores, Trial(release, (perf_counter() - start) * 1000, release.show(actor), None, None)

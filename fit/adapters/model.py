@@ -49,12 +49,7 @@ class ModelClient:
             ):
                 raise Unavailable("incompatible")
             scores = [FitScore(**s) for s in body["scores"]]
-            if any(
-                type(s.fit) not in (int, float)
-                or type(s.risk) not in (int, float)
-                or not isinstance(s.sku, str)
-                for s in scores
-            ):
+            if any(not s.valid() for s in scores):
                 raise Unavailable("invalid_batch")
             return Prediction(version, scores)
         except httpx.TimeoutException as e:

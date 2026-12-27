@@ -1,7 +1,7 @@
 import hashlib
 import json
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from uuid import uuid4
 
 from fit.domain.experiment import group
@@ -70,14 +70,25 @@ class Recommend:
             version = None
             fallback = None
             release = tx.decisions.release()
+            verdict = self.policy.decide(req, options)
             if release and vectors and all(v.brand in release.brands for v in vectors):
-                first = min(options, key=lambda c: (c.loss, c.item.sku)).item.sku
-                scores, trial = evaluate(
-                    actor, release, self.scorers.get(actor.shop), vectors, first
-                )
-                version = release.version if scores else None
-                fallback = trial.failure if release.show(actor) else None
-            verdict = self.policy.decide(req, options, scores)
+                scores, trial = evaluate(actor, release, self.scorers.get(actor.shop), vectors)
+                if scores:
+                    proposed = self.policy.decide(req, options, scores)
+                    same = None
+                    if verdict.candidates and proposed.candidates:
+                        same = verdict.candidates[0].sku == proposed.candidates[0].sku
+                    trial = replace(
+                        trial,
+                        same_first=same,
+                        proposed_status=proposed.status,
+                        proposed_sku=proposed.winner,
+                    )
+                    if trial.shown:
+                        verdict = proposed
+                        version = release.version
+                elif release.show(actor):
+                    fallback = trial.failure
             candidates = [candidate(c) for c in verdict.candidates]
             response = {
                 "decision_id": self.identify(),
@@ -101,7 +112,7 @@ class Recommend:
             if trial:
                 tx.decisions.record_trial(response["decision_id"], trial)
             if vectors:
-                tx.decisions.capture(response["decision_id"], vectors)
+                tx.decisions.capture(response["decision_id"], vectors, scores)
             return response
 
 

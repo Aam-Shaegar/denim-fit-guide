@@ -126,6 +126,39 @@ def test_tf05_and_shadow(api, trained):
     use = Recommend(api.db.transaction, {"sample": model})
     res = use.execute(SHOPPER, "first", anna())
     assert res["method"] == "measurements" and res["model_version"] is None
+    with api.db.pool.connection() as conn:
+        shadow = conn.execute(
+            "SELECT proposed_status,proposed_sku,shown FROM scoring_run WHERE decision_id=%s",
+            (res["decision_id"],),
+        ).fetchone()
+        assert (
+            shadow["proposed_status"] in {"compare", "recommend", "abstain"} and not shadow["shown"]
+        )
+        assert not conn.execute("SELECT 1 FROM training_input").fetchall()
+    consent = "/v1/profile/consent"
+    api.client.put(
+        consent, headers=api.headers, json={"store": True, "training": True}
+    ).raise_for_status()
+    linked = use.execute(SHOPPER, "second", anna())
+    with api.db.pool.connection() as conn:
+        from fit.domain.features import Features
+
+        rows = conn.execute(
+            """SELECT sku,features,predicted_fit,predicted_risk FROM training_input
+           WHERE decision_id=%s ORDER BY sku""",
+            (linked["decision_id"],),
+        ).fetchall()
+        assert len(rows) == 2
+        prediction = Bundle(path).score([Features(**r["features"]) for r in rows])
+        for row, score in zip(rows, prediction, strict=True):
+            assert row["sku"] == score.sku
+            assert row["predicted_fit"] == pytest.approx(score.fit)
+            assert row["predicted_risk"] == pytest.approx(score.risk)
+    api.client.put(
+        consent, headers=api.headers, json={"store": True, "training": False}
+    ).raise_for_status()
+    with api.db.pool.connection() as conn:
+        assert not conn.execute("SELECT 1 FROM training_input").fetchall()
     activate(dsn, "sample", "canary", ["B"], path, "test")
     release = Release(report["version"], "canary", ["B"])
     visitors = [replace(SHOPPER, owner=f"p{i}", session=f"s{i}") for i in range(1000)]

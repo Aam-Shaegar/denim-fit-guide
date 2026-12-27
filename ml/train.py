@@ -15,7 +15,8 @@ import numpy as np
 from catboost import CatBoostClassifier
 
 from fit.domain.features import MAX_CANDIDATES, SCHEMA
-from fit.domain.fit import FitPolicy, Zone, indistinguishable
+from fit.domain.fit import FitPolicy, Zone
+from fit.service.rollout import match_scores
 from ml.dataset import CUTS, Example, dumps, read, split, synthetic
 from ml.scoring import LABELS, Bundle, file_digest, prior, raw, softmax
 
@@ -156,27 +157,9 @@ def evaluation(matrix, models, temperature, holdout, training):
 
 
 def grid_decision(choices, scores):
-    best = max(s.fit for s in scores)
-    if best < FitPolicy.min_fit:
-        return None
-
-    def rank(row):
-        f, s = row
-        loss = sum(
-            max(0, abs(f.adjusted(z)) - f.tolerance[z]) * (2 if z in ("hip", "waist") else 1)
-            for z in f.delta
-        )
-        return FitPolicy.model_priority(s, best, loss), f.sku
-
-    ordered = sorted(zip(choices, scores, strict=True), key=rank)
-    a = ordered[0][0]
-    if len(ordered) > 1:
-        b = ordered[1][0]
-        if (a.cut, a.stretch) == (b.cut, b.stretch) and indistinguishable(
-            a.delta, a.tolerance, b.delta, b.tolerance
-        ):
-            return None
-    return a.sku
+    items = list(choices)
+    ranked, tied = FitPolicy.shortlist(items, match_scores(items, scores))
+    return ranked[0].sku if ranked and not tied else None
 
 
 def full_coverage(bundle, requests):

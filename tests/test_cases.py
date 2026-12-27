@@ -41,8 +41,9 @@ class Memory:
     def record_trial(self, decision_id, trial):
         self.trial = trial
 
-    def capture(self, decision_id, features):
+    def capture(self, decision_id, features, scores):
         self.vectors = features
+        self.scores = scores
 
     def hip_rating(self):
         return None
@@ -147,3 +148,31 @@ def test_grid_limit_without_truncating_geometry():
     res = Recommend(store.transaction, {"sample": Reverse()}).execute(SHOPPER, "large", anna())
     assert res["fallback"] == "grid_limit" and res["method"] == "measurements"
     assert res["candidates"][0]["sku"] == jeans().sku
+
+
+def test_shadow_uses_policy_without_displaying_proposed_size():
+    class Shadow(Memory):
+        def release(self):
+            return Release("v1", "shadow", ["B"])
+
+    class Close:
+        def score_batch(self, options, version):
+            scores = [
+                FitScore(
+                    option.sku,
+                    0.81 if option.sku == jeans().sku else 0.79,
+                    0.6 if option.sku == jeans().sku else 0.1,
+                )
+                for option in options
+            ]
+            return Prediction(version, scores)
+
+    store = Shadow()
+    result = Recommend(store.transaction, {"sample": Close()}).execute(SHOPPER, "shadow", anna())
+    assert result["method"] == "measurements" and result["candidates"][0]["sku"] == jeans().sku
+    assert "proposed_sku" not in result and result["selected_sku"] is None
+    assert (
+        store.trial.proposed_status == "recommend"
+        and store.trial.proposed_sku == jeans(375, "29").sku
+    )
+    assert not store.trial.shown and store.trial.same_first is False
