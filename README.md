@@ -7,7 +7,7 @@
 Для macOS или Linux с Git, uv 0.14.0, Node.js 26.3.1, npm 11 и серверными утилитами PostgreSQL 18. Запускайте от обычного пользователя. Для локального примера не нужны аккаунт, ключи магазина, GPU и данные клиентов.
 
 ```sh
-git clone --branch v1.0.0 https://github.com/Aam-Shaegar/denim-fit-guide.git
+git clone --branch v1.0.1 https://github.com/Aam-Shaegar/denim-fit-guide.git
 cd denim-fit-guide
 uv sync --frozen --extra model
 npm ci --ignore-scripts

@@ -1,6 +1,8 @@
 import ast
 import json
 import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 from unittest.mock import patch
@@ -233,3 +235,14 @@ def test_custom_networks_are_private_split_and_bound_to_instance(tmp_path):
     (tmp_path / "networks.json").write_text("{}")
     with pytest.raises(SetupError):
         node.verify(check_image=False)
+
+
+def test_health_command_without_site_packages():
+    probe = subprocess.run(
+        [sys.executable, "-E", "-S", "-m", "ops.worker", "health"],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        timeout=6,
+    )
+    assert probe.returncode in (0, 1)
+    assert not probe.stderr and not probe.stdout

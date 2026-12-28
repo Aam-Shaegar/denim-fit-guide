@@ -4,13 +4,6 @@ import sys
 from pathlib import Path
 from time import sleep, time
 
-from fit.factory import storage
-from fit.repository.pg import Database
-from fit.service.catalog import CatalogWorker
-from fit.service.monitoring import Monitoring
-from fit.service.ports import Actor
-from fit.settings import database_url, isolated, shop_list
-
 HEARTBEAT = Path("/tmp/denim-worker-live")
 
 
@@ -22,6 +15,13 @@ def healthy(path: Path):
 
 
 def run():
+    from fit.factory import storage
+    from fit.repository.pg import Database
+    from fit.service.catalog import CatalogWorker
+    from fit.service.monitoring import Monitoring
+    from fit.service.ports import Actor
+    from fit.settings import database_url, isolated, shop_list
+
     db, shops, store = Database(database_url()), shop_list(), storage()
     worker = CatalogWorker(db.transaction, store)
     monitoring = Monitoring(db.transaction)
