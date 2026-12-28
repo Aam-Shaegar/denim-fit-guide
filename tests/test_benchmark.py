@@ -1,5 +1,12 @@
+import os
+from unittest.mock import patch
+
+import psycopg
+
+from fit.factory import merchants
 from fit.transport.schema import Reference
-from tools.benchmark import distribution, garment, summarize
+from ops.dev import setup
+from tools.benchmark import ORIGIN, distribution, garment, summarize
 
 
 def test_tf10_boundaries():
@@ -19,3 +26,14 @@ def test_tf10_boundaries():
             and report["fast_success"] == 949
             and report["failed_or_fallback"] == 1
         )
+
+
+def test_benchmark_prepares_a_catalog_without_office(schema_dsn, tmp_path):
+    with patch.dict(os.environ, {"DATABASE_URL": schema_dsn}):
+        os.environ.pop("TF_API", None)
+        setup(tmp_path, ORIGIN)
+        assert merchants()["sample"].office_origin is None
+        with psycopg.connect(schema_dsn) as db:
+            assert db.execute("SELECT origin FROM storefront").fetchall() == [(ORIGIN,)]
+            assert db.execute("SELECT active_version FROM shop").fetchone() == ("c17",)
+            assert db.execute("SELECT count(*) FROM assignment").fetchone() == (200,)

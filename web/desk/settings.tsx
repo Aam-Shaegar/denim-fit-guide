@@ -332,14 +332,15 @@ export function Team({
 }
 
 export function Domains({ status, run, client, busy, problem }: Control) {
-  const [site, setSite] = useState("");
   const [remove, setRemove] = useState("");
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = e.currentTarget;
+    const site = String(new FormData(form).get("origin") ?? "").trim();
     const success = await run(async () => {
       let url: URL;
       try {
-        url = new URL(site.trim());
+        url = new URL(site);
       } catch {
         throw new InputError("Введите адрес целиком вместе с https://.");
       }
@@ -361,7 +362,7 @@ export function Domains({ status, run, client, busy, problem }: Control) {
         active: true,
       });
     }, "Витрина подключена.");
-    if (success) setSite("");
+    if (success) form.reset();
   }
   async function disable() {
     if (
@@ -413,8 +414,8 @@ export function Domains({ status, run, client, busy, problem }: Control) {
             name="origin"
             placeholder="https://shop.example"
             maxLength={250}
-            value={site}
-            onChange={(e) => setSite(e.target.value)}
+            autoComplete="url"
+            readOnly={busy}
           />
         </label>
         <button className="btn quiet" disabled={busy}>

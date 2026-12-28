@@ -128,16 +128,40 @@ export async function checkOffice({
       ),
     );
     await visit("Настройки");
-    await page
-      .getByLabel("Адрес сайта", { exact: true })
-      .fill("https://control.example/");
-    await button("Добавить сайт").click();
-    await page.getByText("https://control.example", { exact: true }).waitFor();
-    await button("Отключить https://control.example").click();
-    await button("Отключить сайт").click();
-    await page
-      .getByText("https://control.example", { exact: true })
-      .waitFor({ state: "detached" });
+    const address = page.getByLabel("Адрес сайта", { exact: true });
+    const domain = "https://control-" + owner.slice(6) + ".example";
+    const site = page.getByText(domain, { exact: true });
+    const add = button("Добавить сайт");
+    const request = () =>
+      page.waitForResponse(
+        (response) =>
+          response.url() === office + "/v1/admin/domains" &&
+          response.request().method() === "PUT",
+      );
+    await address.fill(domain + "/private");
+    await add.click();
+    await page.getByText(/Укажите только HTTPS-адрес витрины/).waitFor();
+    assert.equal(await address.inputValue(), domain + "/private");
+    assert.equal(await site.count(), 0);
+    await address.fill(domain + "/");
+    await address.blur();
+    assert.equal(await address.inputValue(), domain + "/");
+    const [connected] = await Promise.all([request(), add.click()]);
+    assert.equal(connected.status(), 200);
+    assert.deepEqual(connected.request().postDataJSON(), {
+      origin: domain,
+      active: true,
+    });
+    await site.waitFor();
+    await page.locator("#domains input:read-write").waitFor();
+    assert.equal(await address.inputValue(), "");
+    await button("Отключить " + domain).click();
+    const [removed] = await Promise.all([
+      request(),
+      button("Отключить сайт").click(),
+    ]);
+    assert.equal(removed.status(), 200);
+    await site.waitFor({ state: "detached" });
     await accessibility();
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= 390),

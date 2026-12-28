@@ -23,7 +23,7 @@ from ops.migrate import migrate
 from ops.pilot import prepare, resume_example
 
 
-def setup(state: Path, origin: str):
+def setup(state: Path, origin: str, *, office_origin: str | None = None):
     secrets_path = state / "shops.json"
     os.environ.update(
         TF_ENV="development",
@@ -41,9 +41,9 @@ def setup(state: Path, origin: str):
                 "event_key": secrets.token_urlsafe(36),
             }
         }
-    site = os.environ["TF_API"]
-    shops["sample"].update(office_origin=site)
-    shops["sample"].setdefault("office_key", Fernet.generate_key().decode())
+    if office_origin:
+        shops["sample"].update(office_origin=office_origin)
+        shops["sample"].setdefault("office_key", Fernet.generate_key().decode())
     with tempfile.NamedTemporaryFile(dir=state, delete=False, mode="w") as private:
         json.dump(shops, private)
     os.replace(private.name, secrets_path)
@@ -54,10 +54,12 @@ def setup(state: Path, origin: str):
             conn.execute(
                 "INSERT INTO shop(shop,next_version) VALUES('sample',17) ON CONFLICT DO NOTHING"
             )
-            conn.execute(
-                "INSERT INTO storefront VALUES ('sample',%s),('sample',%s) ON CONFLICT DO NOTHING",
-                (origin, site),
-            )
+            for site in (origin, office_origin):
+                if site:
+                    conn.execute(
+                        "INSERT INTO storefront VALUES ('sample',%s) ON CONFLICT DO NOTHING",
+                        (site,),
+                    )
             conn.execute(
                 "INSERT INTO stock(shop,sku,quantity) VALUES ('sample','B410-29-32',6),('sample','B410-30-32',4) ON CONFLICT DO NOTHING"
             )
@@ -152,7 +154,7 @@ def launch():
     with target as dsn:
         os.environ["DATABASE_URL"] = dsn
         try:
-            setup(state, origin)
+            setup(state, origin, office_origin=os.environ["TF_API"])
             for module, port in (("fit.factory:app", api_port), ("ops.storefront:app", shop_port)):
                 processes.append(
                     subprocess.Popen(
